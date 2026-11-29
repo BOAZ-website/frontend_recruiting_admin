@@ -54,6 +54,12 @@ describe('초기 세션 복원', () => {
     await expect(restoreSession()).resolves.toEqual({ status: 'signedOut' });
   });
 
+  it('계정 응답 본문을 읽다 연결이 끊기면(TypeError) 로그아웃이 아니라 확인 실패다', async () => {
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    vi.mocked(api.get).mockRejectedValueOnce(new TypeError('network error'));
+    await expect(restoreSession()).resolves.toEqual({ status: 'failed' });
+  });
+
   it('정상이면 세션을 돌려준다', async () => {
     vi.mocked(refreshAccessToken).mockResolvedValue('ok');
     vi.mocked(api.get).mockResolvedValue(account);

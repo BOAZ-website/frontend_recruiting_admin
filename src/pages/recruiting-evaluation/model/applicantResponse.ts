@@ -34,7 +34,10 @@ function isSummary(value: unknown): boolean {
     STATUSES.includes(value.status) &&
     // 부문은 임시저장에서 비어 있을 수 있다.
     (value.track === null || TRACKS.includes(value.track)) &&
-    isNullableString(value.name)
+    isNullableString(value.name) &&
+    // 검색(toLowerCase)과 인적사항(filter)이 메서드를 부르는 필드. 모양이 다르면 그리다 깨지므로 여기서 거른다.
+    ['email', 'university', 'major'].every((field) => isNullableString(value[field])) &&
+    (value.minor_double_major == null || Array.isArray(value.minor_double_major))
   );
 }
 

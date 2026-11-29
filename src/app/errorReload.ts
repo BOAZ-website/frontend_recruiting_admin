@@ -7,6 +7,14 @@
  * 같은 출처의 다른 앱(관리자 콘솔 등) 저장값은 지우지 않는다.
  */
 
+import { RECOVERED_DRAFTS_KEY } from '@/pages/recruiting-evaluation/model/draftRecovery';
+
+/**
+ * 오류 새로고침에도 남기는 키: 로그인 만료 뒤 되살릴 미저장 초안과 그 주인 계정 id(App.tsx의 SCREEN_OWNER_KEY).
+ * 지우면 입력한 평가가 사라진다. 초안은 되살릴 때 모양을 검사하므로(draftRecovery.ts) 남겨도 같은 오류를 다시 내지 않는다.
+ */
+const KEPT_ON_RELOAD: readonly string[] = [RECOVERED_DRAFTS_KEY, 'boaz_recruit_screen_owner'];
+
 /** 최근 오류 새로고침 시각 목록(JSON 배열, 밀리초)을 담는 세션 저장소 키. */
 export const ERROR_RELOAD_KEY = 'boaz_error_reloads';
 export const ERROR_RELOAD_WINDOW_MS = 60_000;
@@ -16,7 +24,8 @@ export const ERROR_RELOAD_LIMIT = 2;
  * 지울 저장값: 이 앱이 쓰는 boaz_recruit_로 시작하는 키만이다. 같은 출처에 관리자 콘솔(frontend_admin) 등이 함께 올라가면
  * 저장소를 같이 쓰므로, 다른 앱의 boaz_* 키(로그인 표시, 아이디, 문구 템플릿 등)는 남긴다.
  */
-export const isScreenRestoreKey = (key: string): boolean => key.startsWith('boaz_recruit_');
+export const isScreenRestoreKey = (key: string): boolean =>
+  key.startsWith('boaz_recruit_') && !KEPT_ON_RELOAD.includes(key);
 
 /** 시각 목록에 지금을 더하고, 시간 창 밖의 시각은 뺀다. */
 export const nextReloadTimes = (times: readonly number[], now: number): number[] => [

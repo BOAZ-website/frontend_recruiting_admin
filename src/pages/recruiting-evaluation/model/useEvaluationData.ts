@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 
 import * as recruitmentApi from '@/entities/recruitment/api/recruitmentApi';
+import { ApiError } from '@/shared/api/client';
 
 import { tableLayoutOf } from './applicantList';
 import { assertApplicantResponses } from './applicantResponse';
@@ -84,6 +85,21 @@ export async function loadAfterSaves<T>(
   }
 }
 
+/**
+ * 두 요청을 함께 기다린다. 둘 다 성공하면 결과를, 하나라도 실패하면 권한 없음(403)을 먼저 던진다.
+ * Promise.all은 먼저 실패한 것만 알려 한쪽 일시 오류가 다른 쪽 403을 가리고, 그러면 목록이 지원자 표를 남긴다.
+ */
+export async function settleBoth<A, B>(a: Promise<A>, b: Promise<B>): Promise<[A, B]> {
+  const [first, second] = await Promise.allSettled([a, b]);
+  if (first.status === 'fulfilled' && second.status === 'fulfilled') {
+    return [first.value, second.value];
+  }
+  const errors = [first, second].flatMap((result) =>
+    result.status === 'rejected' ? [result.reason as unknown] : [],
+  );
+  throw errors.find((error) => error instanceof ApiError && error.status === 403) ?? errors[0];
+}
+
 /** 공고 하나의 서류 평가 데이터를 서버에서 읽고 쓴다. recruitmentId가 바뀌면 화면을 key로 새로 만든다. */
 export function useEvaluationData(recruitmentId: number, adminId: number): EvaluationDataState {
   const [applicants, setApplicants] = useState<ApplicantEvaluationDto[]>([]);
@@ -96,10 +112,10 @@ export function useEvaluationData(recruitmentId: number, adminId: number): Evalu
     const requestId = ++fetchRequestRef.current;
     const [summaries, evaluations] = await loadAfterSaves(
       () =>
-        Promise.all([
+        settleBoth(
           recruitmentApi.fetchApplicantSummaries(recruitmentId),
           recruitmentApi.fetchApplicantEvaluations(recruitmentId),
-        ]),
+        ),
       () => saveGenerationRef.current,
     );
     // 모르는 상태·부문·판정 값이 오면 그리지 않고 목록 영역에 '지원자 정보를 불러오지 못했습니다.'를 보인다.

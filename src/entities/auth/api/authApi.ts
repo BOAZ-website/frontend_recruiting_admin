@@ -122,7 +122,11 @@ export async function restoreSession(): Promise<RestoreResult> {
     setAccessToken(null);
     if (error instanceof ApiError && error.code === 'INVALID_ACCOUNT')
       return { status: 'invalidAccount' };
-    return isTemporaryFailure(error) ? { status: 'failed' } : { status: 'signedOut' };
+    // 서버가 거절한 4xx만 로그아웃으로 본다. 응답 본문을 읽다 연결이 끊긴 TypeError처럼 분류하지 못한 오류는
+    // 쿠키가 유효할 수 있으니 로그인 화면 대신 '다시 시도'를 보인다.
+    return isTemporaryFailure(error) || error instanceof TypeError
+      ? { status: 'failed' }
+      : { status: 'signedOut' };
   }
 }
 

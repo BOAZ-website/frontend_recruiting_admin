@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { loadAfterSaves } from './useEvaluationData';
+import { ApiError } from '@/shared/api/apiError';
+
+import { loadAfterSaves, settleBoth } from './useEvaluationData';
 
 describe('늦은 목록 응답', () => {
   it('읽는 사이에 저장이 끝나면 저장 전 응답을 버리고 다시 읽는다', async () => {
@@ -23,5 +25,22 @@ describe('늦은 목록 응답', () => {
     };
     await expect(loadAfterSaves(load, () => 0)).resolves.toBe('목록');
     expect(calls).toBe(1);
+  });
+});
+
+describe('목록 두 요청의 실패', () => {
+  it('한쪽이 일시 오류로 먼저 실패해도 다른 쪽 403을 먼저 알린다', async () => {
+    const transient = Promise.reject(new ApiError(503, 'HTTP_ERROR', ''));
+    const denied = new Promise((_, reject) =>
+      setTimeout(() => reject(new ApiError(403, 'ACCESS_DENIED', '')), 10),
+    );
+    await expect(settleBoth(transient, denied)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('403이 없으면 첫 오류를, 둘 다 성공하면 두 결과를 돌려준다', async () => {
+    await expect(
+      settleBoth(Promise.reject(new Error('첫 오류')), Promise.resolve(1)),
+    ).rejects.toThrow('첫 오류');
+    await expect(settleBoth(Promise.resolve('a'), Promise.resolve(2))).resolves.toEqual(['a', 2]);
   });
 });

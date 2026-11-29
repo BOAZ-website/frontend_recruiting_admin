@@ -28,6 +28,9 @@ describe('오류 자동 복구', () => {
 
   it('지울 키 판단', () => {
     expect(isScreenRestoreKey('boaz_recruit_menu')).toBe(true);
+    // 로그인 만료 뒤 되살릴 미저장 초안과 그 주인 계정은 남긴다.
+    expect(isScreenRestoreKey('boaz_recruit_drafts')).toBe(false);
+    expect(isScreenRestoreKey('boaz_recruit_screen_owner')).toBe(false);
     expect(isScreenRestoreKey('boaz_username')).toBe(false);
   });
 });
