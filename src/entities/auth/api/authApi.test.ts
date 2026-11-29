@@ -79,6 +79,12 @@ describe('계정 응답 검증', () => {
     expect(() => sessionOf({ ...account, team_name: null })).toThrow();
   });
 
+  it('이름이 비었으면 로그인을 막지 않고 아이디로 대신 보인다', () => {
+    expect(sessionOf({ ...account, name: null }).name).toBe('qa');
+    expect(sessionOf({ ...account, name: ' ' }).name).toBe('qa');
+    expect(sessionOf(account).name).toBe('나');
+  });
+
   it('지원하는 역할은 그대로 둔다', () => {
     for (const role of ['SUPER', 'MASTER', 'TEAM']) {
       expect(sessionOf({ ...account, role }).role).toBe(role);
@@ -112,11 +118,25 @@ describe('계정 응답 검증', () => {
     );
   });
 
-  it('계정 조회가 일시 장애로 실패하면 서버 로그인은 끊지 않는다', async () => {
-    vi.mocked(api.post).mockResolvedValue({ access_token: 'token' });
-    vi.mocked(api.get).mockRejectedValue(new ApiError(500, 'HTTP_ERROR', ''));
-    await expect(login({ username: 'qa', password: 'pw' })).rejects.toThrow();
-    expect(api.post).not.toHaveBeenCalledWith('/api/v1/auth/admin/logout');
+  it('계정 조회가 403·5xx로 실패해도 서버 로그인을 끊고 원래 오류를 그대로 던진다', async () => {
+    for (const status of [403, 500]) {
+      vi.mocked(api.post).mockReset();
+      vi.mocked(api.post).mockResolvedValue({ access_token: 'token' });
+      vi.mocked(api.get).mockRejectedValue(new ApiError(status, 'HTTP_ERROR', ''));
+      await expect(login({ username: 'qa', password: 'pw' })).rejects.toMatchObject({ status });
+      expect(api.post).toHaveBeenCalledWith('/api/v1/auth/admin/logout');
+    }
+  });
+
+  it('로그아웃 요청까지 실패해도 원래 오류를 던지고 토큰을 비운다', async () => {
+    vi.mocked(api.post)
+      .mockResolvedValueOnce({ access_token: 'token' })
+      .mockRejectedValueOnce(new ApiError(503, 'HTTP_ERROR', ''));
+    vi.mocked(api.get).mockResolvedValue({ ...account, role: 'HOST' });
+    await expect(login({ username: 'qa', password: 'pw' })).rejects.toThrow(
+      '계정 정보를 확인할 수 없습니다.',
+    );
+    expect(setAccessToken).toHaveBeenLastCalledWith(null);
   });
 
   it('세션 복원에서 잘못된 계정이면 안내 화면용 결과를 돌려준다', async () => {

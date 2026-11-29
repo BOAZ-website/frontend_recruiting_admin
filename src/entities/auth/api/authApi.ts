@@ -27,12 +27,16 @@ export const INVALID_ACCOUNT_MESSAGE = '계정 정보를 확인할 수 없습니
 
 /**
  * 이 화면이 지원하는 역할. 배포된 백엔드 main은 SUPER·TEAM, dev는 MASTER(서비스운영팀장)를 더한다.
- * HOST 등 그 밖의 역할은 권한을 추측해 넓히지 않고 잘못된 계정으로 본다(지원 역할은 백엔드 계약 확인 필요).
+ * HOST 등 그 밖의 역할은 권한을 추측해 넓히지 않고 잘못된 계정으로 본다(의도: 서류 평가 권한이 정해지지 않은 역할이라
+ * 로그인 직후 서버 로그인도 끊는다. 지원 역할은 백엔드 계약 확인 필요).
  */
 const SUPPORTED_ROLES: readonly AuthSession['role'][] = ['SUPER', 'MASTER', 'TEAM'];
 const KNOWN_TRACKS: readonly string[] = ['ANALYSIS', 'VISUALIZATION', 'ENGINEERING', 'ALL'];
 
-/** 계정 응답을 검사해 세션으로 바꾼다. 역할·이름·팀이 맞지 않으면 ApiError(INVALID_ACCOUNT)를 던진다. 부문은 모르면 null. */
+/**
+ * 계정 응답을 검사해 세션으로 바꾼다. 역할·아이디·팀이 맞지 않으면 ApiError(INVALID_ACCOUNT)를 던진다.
+ * 이름이 비었으면 아이디(username)로 대신 보인다. 부문은 모르면 null.
+ */
 export function sessionOf(account: AdminAccountResponse | null | undefined): AuthSession {
   // 본문이 비면 client가 undefined를 돌려준다. 필드를 읽기 전에 걸러 TypeError 대신 계정 오류로 알린다.
   if (typeof account !== 'object' || account === null) {
@@ -43,7 +47,6 @@ export function sessionOf(account: AdminAccountResponse | null | undefined): Aut
     !role ||
     typeof account.id !== 'number' ||
     typeof account.username !== 'string' ||
-    typeof account.name !== 'string' ||
     typeof account.team_name !== 'string'
   ) {
     throw new ApiError(0, 'INVALID_ACCOUNT', INVALID_ACCOUNT_MESSAGE);
@@ -51,7 +54,8 @@ export function sessionOf(account: AdminAccountResponse | null | undefined): Aut
   return {
     adminId: account.id,
     username: account.username,
-    name: account.name,
+    // 이름이 없는 계정이 있어도 로그인은 막지 않는다(운영 계정 값은 서비스운영팀 확인 중).
+    name: typeof account.name === 'string' && account.name.trim() ? account.name : account.username,
     role,
     teamName: account.team_name,
     // 부문이 비었거나 모르는 값이면 null이다. 화면이 '부문 정보를 확인할 수 없습니다' 안내를 보인다(V-08).
@@ -87,10 +91,9 @@ export async function login(request: LoginRequest): Promise<AuthSession> {
   try {
     return await fetchSession();
   } catch (error) {
-    // 계정 검사에 실패하면 서버 쿠키도 끊는다. 남겨 두면 새로고침 때 계정 오류 화면이 다시 뜬다.
-    if (error instanceof ApiError && error.code === 'INVALID_ACCOUNT') {
-      await logout().catch(() => {});
-    }
+    // 로그인 직후 계정 확인이 어떤 이유로든(계정 오류·403·5xx·연결 끊김) 실패하면 서버 로그인(쿠키)도 끊는다.
+    // 화면은 로그인 전으로 돌아가는데 쿠키만 남으면 새로고침 때 다른 화면이 뜬다. 로그아웃이 실패해도 원래 오류를 보인다.
+    await logout().catch(() => {});
     setAccessToken(null);
     throw error;
   }
