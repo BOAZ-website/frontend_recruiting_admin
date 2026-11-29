@@ -14,6 +14,7 @@ import {
 import {
   forgetRecoveredDrafts,
   keepDraftForRelogin,
+  purgeExpiredDrafts,
 } from '@/pages/recruiting-evaluation/model/draftRecovery';
 import { TRACK_LABELS, type TrackType } from '@/pages/recruiting-evaluation/model/types';
 import { EvaluationManagePage } from '@/pages/recruiting-evaluation/ui/EvaluationManagePage';
@@ -233,6 +234,11 @@ export default function App() {
       isCancelled = true;
     };
   }, [restoreAttempt]);
+
+  useEffect(() => {
+    // 앱 시작(세션 확인 전)과 로그인 화면에 들어올 때 30분이 지난 미저장 초안을 지운다.
+    if (session === undefined || session === null) purgeExpiredDrafts();
+  }, [session]);
 
   useEffect(() => {
     // 토큰 재발급까지 거절되면(로그인이 정말 끝남) 로그인 화면으로 돌아간다.

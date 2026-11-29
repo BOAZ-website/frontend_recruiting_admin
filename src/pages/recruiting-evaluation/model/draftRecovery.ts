@@ -57,6 +57,25 @@ function writeAll(drafts: Record<string, KeptDraft>) {
   }
 }
 
+// 남은 초안 중 가장 이른 만료 시각에 다시 정리하는 타이머. 정리할 때마다 지우고 새로 건다.
+let purgeTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * 30분이 지난 초안을 저장소에서 지우고, 남은 초안의 가장 이른 만료 시각에 다시 부르도록 타이머를 건다.
+ * 읽을 때만 거르면 로그인 화면에 탭을 둔 채로는 원문이 계속 남으므로, 앱 시작·로그인 화면 진입·초안을 남길 때 부른다.
+ * 새로고침하면 타이머가 사라지지만 앱 시작 때 다시 불러 걸린다.
+ */
+export function purgeExpiredDrafts(now = Date.now()): void {
+  const drafts = readAll(now);
+  writeAll(drafts);
+  if (purgeTimer !== null) clearTimeout(purgeTimer);
+  purgeTimer = null;
+  const savedTimes = Object.values(drafts).map((kept) => kept.savedAt);
+  if (!savedTimes.length) return;
+  const delay = Math.max(0, Math.min(...savedTimes) + DRAFT_TTL_MS - now);
+  purgeTimer = setTimeout(() => purgeExpiredDrafts(), delay);
+}
+
 const isDraft = (value: unknown): value is MyEvaluationDraft => {
   const draft = value as Partial<MyEvaluationDraft> | null;
   return (
@@ -87,6 +106,7 @@ export function keepDraftForRelogin(now = Date.now()): boolean {
   const snapshot = snapshotOf?.();
   if (!snapshot) return false;
   writeAll({ ...readAll(now), [keyOf(snapshot)]: { draft: snapshot.draft, savedAt: now } });
+  purgeExpiredDrafts(now);
   return true;
 }
 

@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuthSession } from '@/entities/auth/model/types';
 import { fetchRecruitments } from '@/entities/recruitment/api/recruitmentApi';
-import { RECOVERED_DRAFTS_KEY } from '@/pages/recruiting-evaluation/model/draftRecovery';
+import {
+  DRAFT_TTL_MS,
+  RECOVERED_DRAFTS_KEY,
+} from '@/pages/recruiting-evaluation/model/draftRecovery';
 import { render, type Rendered, waitFor } from '@/test/dom';
 
 import App from './App';
@@ -14,7 +17,11 @@ vi.mock('@/entities/auth/api/authApi', () => ({
   INVALID_ACCOUNT_MESSAGE: '계정 정보를 확인할 수 없습니다.',
   login: vi.fn(),
   logout: vi.fn(() => Promise.resolve()),
-  restoreSession: vi.fn(() => Promise.resolve({ status: 'ok', session: restored.session })),
+  restoreSession: vi.fn(() =>
+    Promise.resolve(
+      restored.session ? { status: 'ok', session: restored.session } : { status: 'signedOut' },
+    ),
+  ),
 }));
 vi.mock('@/entities/recruitment/api/recruitmentApi', () => ({
   fetchRecruitments: vi.fn(() => Promise.resolve([])),
@@ -87,5 +94,23 @@ describe('App 계정별 처리', () => {
 
     await waitFor(() => expect(fetchRecruitments).toHaveBeenCalled());
     expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).toBe(drafts);
+  });
+
+  it('로그인 화면에 들어오면 30분이 지난 미저장 초안을 저장소에서 지운다', async () => {
+    sessionStorage.setItem(
+      RECOVERED_DRAFTS_KEY,
+      JSON.stringify({
+        '2:3:7': {
+          draft: { decision: null, score: null, memo: '오래된 메모', interview_question: '' },
+          savedAt: Date.now() - DRAFT_TTL_MS,
+        },
+      }),
+    );
+    restored.session = null;
+
+    screen = await render(<App />);
+
+    await waitFor(() => expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).toBeNull());
+    expect(fetchRecruitments).not.toHaveBeenCalled();
   });
 });

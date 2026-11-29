@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   DRAFT_TTL_MS,
   forgetRecoveredDrafts,
+  purgeExpiredDrafts,
   keepDraftForRelogin,
   RECOVERED_DRAFTS_KEY,
   registerDraftSnapshot,
@@ -14,6 +15,7 @@ const draft = { decision: 'PASS' as const, score: 7, memo: '쓰던 의견', inte
 const target = { adminId: 7, recruitmentId: 3, applicantId: 11 };
 
 beforeEach(() => sessionStorage.clear());
+afterEach(() => vi.useRealTimers());
 
 describe('로그인 만료 뒤 초안 복구', () => {
   it('세션이 끝날 때 열린 화면의 미저장 초안만 남기고, 같은 계정·공고·지원서에서 한 번 꺼낸다', () => {
@@ -76,5 +78,34 @@ describe('로그인 만료 뒤 초안 복구', () => {
     keepDraftForRelogin(1_000);
     unregister();
     expect(takeRecoveredDraft(target, 1_000 + DRAFT_TTL_MS - 1)).toEqual(draft);
+  });
+
+  it('남긴 뒤 30분이 지나면 화면이 읽지 않아도(로그인 화면에 둔 채) 저장소에서 지워진다', () => {
+    vi.useFakeTimers();
+    const unregister = registerDraftSnapshot(() => ({ ...target, draft }));
+    keepDraftForRelogin();
+    unregister();
+    vi.advanceTimersByTime(DRAFT_TTL_MS - 1);
+    expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).toBeNull();
+  });
+
+  it('새로고침 뒤 앱 시작 때 정리하면 지난 초안은 지우고, 남은 초안은 만료 시각에 지운다', () => {
+    vi.useFakeTimers();
+    const now = Date.now();
+    sessionStorage.setItem(
+      RECOVERED_DRAFTS_KEY,
+      JSON.stringify({
+        '7:3:11': { draft, savedAt: now - DRAFT_TTL_MS },
+        '7:3:12': { draft, savedAt: now - DRAFT_TTL_MS + 1_000 },
+      }),
+    );
+    purgeExpiredDrafts();
+    expect(Object.keys(JSON.parse(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)!))).toEqual([
+      '7:3:12',
+    ]);
+    vi.advanceTimersByTime(1_000);
+    expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).toBeNull();
   });
 });
