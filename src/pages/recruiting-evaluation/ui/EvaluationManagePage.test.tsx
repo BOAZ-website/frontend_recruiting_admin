@@ -357,7 +357,7 @@ describe('로그인 만료 뒤 초안 복구와 화면 기억', () => {
 });
 
 describe('잘못된 목록 응답', () => {
-  it('한 건의 상태 값만 모르면 그 건만 빼고 나머지를 그리며 뺀 건수를 알린다', async () => {
+  it('한 건의 상태 값만 모르면 그 건만 빼고 나머지를 그리며 뺀 지원서 id를 알린다', async () => {
     fake.summaries = [
       { ...fake.summaries[0], status: 'WITHDRAWN' as never },
       ...fake.summaries.slice(1),
@@ -368,7 +368,7 @@ describe('잘못된 목록 응답', () => {
       getByText(
         document,
         '[role="alert"]',
-        '지원서 1건은 정보를 확인할 수 없어 목록에서 뺐습니다. 서비스운영팀에 알려 주세요.',
+        '지원서 1건(id 1)은 정보를 확인할 수 없어 목록에서 뺐습니다. 서비스운영팀에 알려 주시고, 해결 전에는 서류 평가를 마감하지 마세요.',
       ),
     ).toBeTruthy();
     expect(document.querySelector('tr[aria-label="지원자1 평가 열기"]')).toBeNull();

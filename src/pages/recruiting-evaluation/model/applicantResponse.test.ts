@@ -28,7 +28,7 @@ describe('지원자 목록 응답 검증', () => {
       [evaluation],
     );
     expect(result.summaries).toHaveLength(3);
-    expect(result.skippedCount).toBe(0);
+    expect(result.skippedIds).toEqual([]);
   });
 
   it('한 건의 값만 이상하면 그 건만 빼고 나머지는 남긴다', () => {
@@ -54,7 +54,8 @@ describe('지원자 목록 응답 검증', () => {
         result.evaluations.map((item) => (item as { id: number }).id),
         name,
       ).toEqual([2]);
-      expect(result.skippedCount, name).toBe(1);
+      // 서비스운영팀이 찾을 수 있게 뺀 지원서 id를 돌려준다.
+      expect(result.skippedIds, name).toEqual([1]);
     }
   });
 

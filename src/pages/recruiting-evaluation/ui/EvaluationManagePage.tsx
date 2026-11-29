@@ -132,7 +132,7 @@ export function EvaluationManagePage({
     saveMyEvaluation,
     updateFinalDecision,
     pendingFinalDecisions,
-    skippedApplicantCount,
+    skippedApplicantIds,
   } = useEvaluationData(recruitmentId, account.adminId);
   const canWriteFinalDecision = canWriteFinalDecisionOf(account, track);
 
@@ -587,14 +587,15 @@ export function EvaluationManagePage({
         </h1>
       </div>
 
-      {skippedApplicantCount > 0 && (
-        // 값이 이상한 지원서는 목록에서 빼고 그린다. 평가에서 조용히 빠지지 않게 건수를 알린다.
+      {skippedApplicantIds.length > 0 && (
+        // 값이 이상한 지원서는 목록에서 빼고 그린다. 평가에서 조용히 빠진 채 마감되지 않게 id를 적어 알린다.
         <p
           role="alert"
-          className="rounded-md border border-slate-200 bg-white px-4 py-3 text-xs text-slate-700"
+          className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
         >
-          지원서 {skippedApplicantCount}건은 정보를 확인할 수 없어 목록에서 뺐습니다. 서비스운영팀에
-          알려 주세요.
+          지원서 {skippedApplicantIds.length}건(id {skippedApplicantIds.join(', ')})은 정보를 확인할
+          수 없어 목록에서 뺐습니다. 서비스운영팀에 알려 주시고, 해결 전에는 서류 평가를 마감하지
+          마세요.
         </p>
       )}
 

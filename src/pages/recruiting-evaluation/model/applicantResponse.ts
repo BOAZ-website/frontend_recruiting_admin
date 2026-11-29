@@ -59,8 +59,8 @@ function isEvaluation(value: Record<string, unknown>): boolean {
 export interface CheckedApplicantResponses<S, E> {
   summaries: S[];
   evaluations: E[];
-  /** 값이 이상해 뺀 지원서 수. 0보다 크면 화면이 알린다. */
-  skippedCount: number;
+  /** 값이 이상해 뺀 지원서 id. 비어 있지 않으면 화면이 id를 적어 알린다(서비스운영팀이 찾을 수 있게). */
+  skippedIds: number[];
 }
 
 /**
@@ -84,6 +84,7 @@ export function checkApplicantResponses<S, E>(
   return {
     summaries: keptSummaries as S[],
     evaluations: rawEvaluations.filter(keep) as E[],
-    skippedCount: rawSummaries.length - keptSummaries.length,
+    // id는 위 구조 검사로 숫자임이 확인된 값이라 그대로 보여도 된다.
+    skippedIds: rawSummaries.filter((item) => !keep(item)).map((item) => item.id as number),
   };
 }

@@ -48,8 +48,8 @@ export interface EvaluationDataState {
    * 그 행을 잠그고 고른 값을 보이도록 화면 밖에서 가진다(V-10).
    */
   pendingFinalDecisions: Readonly<Record<number, EvaluationDecision>>;
-  /** 마지막 목록 응답에서 값이 이상해 뺀 지원서 수. 0보다 크면 화면 위에 알린다. */
-  skippedApplicantCount: number;
+  /** 마지막 목록 응답에서 값이 이상해 뺀 지원서 id. 비어 있지 않으면 화면 위에 알린다. */
+  skippedApplicantIds: number[];
 }
 
 /** 지원서 요약(DRAFT 포함)에 평가 집계를 붙인다. 집계가 없는 지원서는 빈 집계다. */
@@ -105,7 +105,7 @@ export async function settleBoth<A, B>(a: Promise<A>, b: Promise<B>): Promise<[A
 /** 공고 하나의 서류 평가 데이터를 서버에서 읽고 쓴다. recruitmentId가 바뀌면 화면을 key로 새로 만든다. */
 export function useEvaluationData(recruitmentId: number, adminId: number): EvaluationDataState {
   const [applicants, setApplicants] = useState<ApplicantEvaluationDto[]>([]);
-  const [skippedApplicantCount, setSkippedApplicantCount] = useState(0);
+  const [skippedApplicantIds, setSkippedApplicantIds] = useState<number[]>([]);
   // 연달아 다시 읽을 때 늦게 온 옛 응답이 새 목록을 덮지 않게 마지막 요청만 반영한다.
   const fetchRequestRef = useRef(0);
   // 개인 평가·최종 평가 저장이 성공할 때마다 올린다. 그 전에 시작한 목록 조회 결과는 버리고 다시 읽는다.
@@ -126,7 +126,7 @@ export function useEvaluationData(recruitmentId: number, adminId: number): Evalu
     const merged = mergeApplicants(checked.summaries, checked.evaluations);
     if (requestId === fetchRequestRef.current) {
       setApplicants(merged);
-      setSkippedApplicantCount(checked.skippedCount);
+      setSkippedApplicantIds(checked.skippedIds);
     }
     return merged;
   }, [recruitmentId]);
@@ -232,6 +232,6 @@ export function useEvaluationData(recruitmentId: number, adminId: number): Evalu
     saveMyEvaluation,
     updateFinalDecision,
     pendingFinalDecisions,
-    skippedApplicantCount,
+    skippedApplicantIds,
   };
 }
