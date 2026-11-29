@@ -42,6 +42,16 @@ describe('V-13 빈 답변 표시', () => {
     expect(screen.container.textContent).not.toContain('-');
   });
 
+  it('표 배치 정보가 없을 때 칸 값이 객체여도 화면이 깨지지 않고 글자로 보인다', async () => {
+    const odd = { Python: { level: 3 } } as unknown as ApplicantAnswerDto['answer'];
+    screen = await render(
+      <ApplicantAnswerList
+        answers={[answerOf({ type: 'TABLE', content: '경험 표', answer: odd })]}
+      />,
+    );
+    expect(screen.container.querySelector('table')?.textContent).toContain('{"level":3}');
+  });
+
   it('답변 목록 자체가 없으면 기존 안내를 한 번만 보인다', async () => {
     screen = await render(<ApplicantAnswerList answers={[]} />);
     expect(screen.container.textContent).toBe('제출된 답변이 없습니다.');

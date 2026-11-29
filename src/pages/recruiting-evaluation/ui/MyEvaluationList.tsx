@@ -108,6 +108,10 @@ export function MyEvaluationList({
   const [finalDrafts, setFinalDrafts] = useState<
     Record<number, { decision: EvaluationDecision; basis: ApplicantEvaluationDto[] | null }>
   >({});
+  // 403을 받았을 때의 목록. 다시 읽기가 성공해 새 목록이 올 때까지는, 이어진 재시도가 연결 오류로 끝나도 표를 숨긴 채 둔다.
+  const [deniedData, setDeniedData] = useState<ApplicantEvaluationDto[] | null>(null);
+  const isDeniedNow = list.error instanceof ApiError && list.error.status === 403;
+  if (isDeniedNow && list.data && deniedData !== list.data) setDeniedData(list.data);
   // 최종 평가를 저장 중인 행은 그 행만 잠그고 다른 행은 바로 바꿀 수 있다.
   const isSavingFinal = (applicantId: number) => applicantId in pendingFinalDecisions;
 
@@ -172,7 +176,7 @@ export function MyEvaluationList({
   // 한 번도 읽지 못했을 때만 가운데 로딩 표시를 둔다(실패면 잠시 뒤 다시 읽는다).
   // 이미 보여 준 목록이 있으면 다시 읽기에 실패해도 표를 남기고 위에 안내만 둔다(C-03).
   // 단, 서버가 권한 없음(403)으로 거절하면 지원자 정보를 더 보이지 않게 표를 숨긴다.
-  const isAccessDenied = list.error instanceof ApiError && list.error.status === 403;
+  const isAccessDenied = isDeniedNow || (list.data !== null && deniedData === list.data);
   if (!list.data || isAccessDenied) {
     return <ListLoading error={list.error} isLoading={list.isLoading} onRetry={list.reload} />;
   }

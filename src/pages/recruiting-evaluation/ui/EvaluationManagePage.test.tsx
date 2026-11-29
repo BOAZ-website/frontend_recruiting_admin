@@ -242,6 +242,16 @@ describe('재조회가 권한 없음(403)으로 거절될 때', () => {
 
     await waitFor(() => expect(document.body.textContent).toContain('볼 수 있는 권한이 없습니다.'));
     expect(document.querySelectorAll('tbody tr')).toHaveLength(0);
+
+    // 다시 시도가 연결 오류로 끝나도 숨긴 표를 다시 보이지 않는다.
+    fake.listErrors = [new Error('연결 끊김')];
+    await click(getByText(document, 'button', '다시 시도'));
+    await waitFor(() => expect(fake.listErrors).toHaveLength(0));
+    await waitFor(() => expect(document.body.textContent).toContain('불러오는 중'));
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(0);
+
+    // 잠시 뒤 저절로 다시 읽어 성공하면 표가 돌아온다.
+    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(3), 5000);
   });
 });
 

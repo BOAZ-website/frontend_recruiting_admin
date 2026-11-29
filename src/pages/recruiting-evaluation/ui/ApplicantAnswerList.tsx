@@ -13,7 +13,9 @@ type TableAnswer = Record<string, string | string[] | null>;
  */
 function tableCellText(value: string | string[] | null): string {
   if (Array.isArray(value)) return value.length ? value.join('\n') : '-';
-  return value ?? '-';
+  if (value === null || value === undefined) return '-';
+  // 서버가 저장한 JSON 그대로라 모르는 모양(객체·숫자)일 수 있다. 그대로 넘기면 React가 그리지 못해 글자로 바꾼다.
+  return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
 const isChosen = (value: string | string[] | null | undefined, column: string): boolean =>
