@@ -74,14 +74,18 @@ function forgetScreenMemory() {
 }
 
 /**
- * 로그인한 계정이 화면 기억값의 주인인지 확인하고 주인으로 적는다. 다른 계정이 남긴 기억값이면 먼저 지운다.
+ * 로그인한 계정이 화면 기억값의 주인인지 확인하고 주인으로 적는다. 다른 계정이 남긴 기억값과 미저장 초안이면 먼저 지운다.
  * 같은 계정이면 true(보던 메뉴·지원자로 돌아가도 된다).
  */
 function claimScreenMemory(adminId: number): boolean {
   try {
     const owner = sessionStorage.getItem(SCREEN_OWNER_KEY);
     const isSameOwner = owner === String(adminId);
-    if (!isSameOwner) forgetScreenMemory();
+    if (!isSameOwner) {
+      forgetScreenMemory();
+      // 앞 계정의 평가 메모가 탭 저장소에 남아 다른 계정이 개발자 도구로 읽지 못하게 한다.
+      forgetRecoveredDrafts();
+    }
     sessionStorage.setItem(SCREEN_OWNER_KEY, String(adminId));
     return isSameOwner;
   } catch {
@@ -242,7 +246,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!session) return;
+    // 서류 평가 권한이 없는 계정(MASTER)은 403이 날 공고 목록도 부르지 않는다.
+    if (!session || !hasEvaluationAccess(session)) return;
     let isCancelled = false;
     fetchRecruitments()
       .then((items) => {
@@ -313,6 +318,7 @@ export default function App() {
               .catch(() => {})
               .finally(() => {
                 forgetScreenMemory();
+                forgetRecoveredDrafts();
                 setIsAccountInvalid(false);
                 setSession(null);
               });

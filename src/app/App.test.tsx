@@ -1,0 +1,85 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { AuthSession } from '@/entities/auth/model/types';
+import { fetchRecruitments } from '@/entities/recruitment/api/recruitmentApi';
+import { RECOVERED_DRAFTS_KEY } from '@/pages/recruiting-evaluation/model/draftRecovery';
+import { render, type Rendered, waitFor } from '@/test/dom';
+
+import App from './App';
+
+const restored = vi.hoisted(() => ({ session: null as AuthSession | null }));
+
+vi.mock('@/entities/auth/api/authApi', () => ({
+  INVALID_ACCOUNT_MESSAGE: '계정 정보를 확인할 수 없습니다.',
+  login: vi.fn(),
+  logout: vi.fn(() => Promise.resolve()),
+  restoreSession: vi.fn(() => Promise.resolve({ status: 'ok', session: restored.session })),
+}));
+vi.mock('@/entities/recruitment/api/recruitmentApi', () => ({
+  fetchRecruitments: vi.fn(() => Promise.resolve([])),
+}));
+
+const account = (overrides: Partial<AuthSession>): AuthSession => ({
+  adminId: 2,
+  username: 'me',
+  name: '나',
+  role: 'TEAM',
+  teamName: '엔지니어링팀',
+  track: 'ENGINEERING',
+  ...overrides,
+});
+
+let screen: Rendered;
+
+beforeEach(() => {
+  sessionStorage.clear();
+  vi.mocked(fetchRecruitments).mockClear();
+});
+
+afterEach(() => {
+  screen?.unmount();
+});
+
+describe('App 계정별 처리', () => {
+  it('서류 평가 권한이 없는 MASTER는 공고 목록을 요청하지 않는다', async () => {
+    restored.session = account({ role: 'MASTER', teamName: '서비스운영팀', track: null });
+
+    screen = await render(<App />);
+
+    await waitFor(() =>
+      expect(screen.container.textContent).toContain('볼 수 있는 권한이 없습니다.'),
+    );
+    expect(fetchRecruitments).not.toHaveBeenCalled();
+  });
+
+  it('다른 계정으로 로그인하면 앞 계정이 남긴 미저장 초안을 지운다', async () => {
+    sessionStorage.setItem('boaz_recruit_screen_owner', '1');
+    sessionStorage.setItem(
+      RECOVERED_DRAFTS_KEY,
+      JSON.stringify({
+        '1:3:7': { decision: null, score: null, memo: '앞 계정 메모', interview_question: '' },
+      }),
+    );
+    restored.session = account({ adminId: 2 });
+
+    screen = await render(<App />);
+
+    await waitFor(() => expect(fetchRecruitments).toHaveBeenCalled());
+    expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).toBeNull();
+  });
+
+  it('같은 계정으로 다시 로그인하면 남긴 초안을 그대로 둔다', async () => {
+    const drafts = JSON.stringify({
+      '2:3:7': { decision: null, score: null, memo: '내 메모', interview_question: '' },
+    });
+    sessionStorage.setItem('boaz_recruit_screen_owner', '2');
+    sessionStorage.setItem(RECOVERED_DRAFTS_KEY, drafts);
+    restored.session = account({ adminId: 2 });
+
+    screen = await render(<App />);
+
+    await waitFor(() => expect(fetchRecruitments).toHaveBeenCalled());
+    expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).toBe(drafts);
+  });
+});
