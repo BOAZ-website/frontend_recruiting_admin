@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/shared/api/apiError';
-import { api, refreshAccessToken } from '@/shared/api/client';
+import { api, refreshAccessToken, setAccessToken } from '@/shared/api/client';
 
 import { login, restoreSession, sessionOf } from './authApi';
 
@@ -30,6 +30,7 @@ beforeEach(() => {
   vi.mocked(refreshAccessToken).mockReset();
   vi.mocked(api.get).mockReset();
   vi.mocked(api.post).mockReset();
+  vi.mocked(setAccessToken).mockClear();
 });
 
 describe('초기 세션 복원', () => {
@@ -97,6 +98,19 @@ describe('계정 응답 검증', () => {
       '계정 정보를 확인할 수 없습니다.',
     );
     expect(api.post).toHaveBeenCalledWith('/api/v1/auth/admin/logout');
+    // 받은 토큰을 비우기 전에 로그아웃을 보내야 요청에 토큰이 실린다.
+    const logoutOrder = vi.mocked(api.post).mock.invocationCallOrder[1];
+    const clearOrder = vi.mocked(setAccessToken).mock.calls.findIndex(([token]) => token === null);
+    expect(logoutOrder).toBeLessThan(
+      vi.mocked(setAccessToken).mock.invocationCallOrder[clearOrder],
+    );
+  });
+
+  it('계정 조회가 일시 장애로 실패하면 서버 로그인은 끊지 않는다', async () => {
+    vi.mocked(api.post).mockResolvedValue({ access_token: 'token' });
+    vi.mocked(api.get).mockRejectedValue(new ApiError(500, 'HTTP_ERROR', ''));
+    await expect(login({ username: 'qa', password: 'pw' })).rejects.toThrow();
+    expect(api.post).not.toHaveBeenCalledWith('/api/v1/auth/admin/logout');
   });
 
   it('세션 복원에서 잘못된 계정이면 안내 화면용 결과를 돌려준다', async () => {
