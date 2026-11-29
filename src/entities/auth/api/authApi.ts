@@ -33,7 +33,11 @@ const SUPPORTED_ROLES: readonly AuthSession['role'][] = ['SUPER', 'MASTER', 'TEA
 const KNOWN_TRACKS: readonly string[] = ['ANALYSIS', 'VISUALIZATION', 'ENGINEERING', 'ALL'];
 
 /** 계정 응답을 검사해 세션으로 바꾼다. 역할·이름·팀이 맞지 않으면 ApiError(INVALID_ACCOUNT)를 던진다. 부문은 모르면 null. */
-export function sessionOf(account: AdminAccountResponse): AuthSession {
+export function sessionOf(account: AdminAccountResponse | null | undefined): AuthSession {
+  // 본문이 비면 client가 undefined를 돌려준다. 필드를 읽기 전에 걸러 TypeError 대신 계정 오류로 알린다.
+  if (typeof account !== 'object' || account === null) {
+    throw new ApiError(0, 'INVALID_ACCOUNT', INVALID_ACCOUNT_MESSAGE);
+  }
   const role = SUPPORTED_ROLES.find((item) => item === account.role);
   if (
     !role ||
@@ -83,6 +87,10 @@ export async function login(request: LoginRequest): Promise<AuthSession> {
   try {
     return await fetchSession();
   } catch (error) {
+    // 계정 검사에 실패하면 서버 쿠키도 끊는다. 남겨 두면 새로고침 때 계정 오류 화면이 다시 뜬다.
+    if (error instanceof ApiError && error.code === 'INVALID_ACCOUNT') {
+      await logout().catch(() => {});
+    }
     setAccessToken(null);
     throw error;
   }

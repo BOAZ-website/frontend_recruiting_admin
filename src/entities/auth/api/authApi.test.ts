@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/shared/api/apiError';
 import { api, refreshAccessToken } from '@/shared/api/client';
 
-import { restoreSession, sessionOf } from './authApi';
+import { login, restoreSession, sessionOf } from './authApi';
 
 vi.mock('@/shared/api/client', async () => {
   const { ApiError: Error } = await import('@/shared/api/apiError');
@@ -29,6 +29,7 @@ const account = {
 beforeEach(() => {
   vi.mocked(refreshAccessToken).mockReset();
   vi.mocked(api.get).mockReset();
+  vi.mocked(api.post).mockReset();
 });
 
 describe('초기 세션 복원', () => {
@@ -82,6 +83,20 @@ describe('계정 응답 검증', () => {
     expect(sessionOf({ ...account, track: 'MARKETING' }).track).toBeNull();
     expect(sessionOf({ ...account, track: 'ALL' }).track).toBe('ALL');
     expect(sessionOf(account).track).toBe('ENGINEERING');
+  });
+
+  it('응답 본문이 비면 TypeError가 아니라 잘못된 계정으로 본다', () => {
+    expect(() => sessionOf(undefined)).toThrow('계정 정보를 확인할 수 없습니다.');
+    expect(() => sessionOf(null)).toThrow('계정 정보를 확인할 수 없습니다.');
+  });
+
+  it('로그인 뒤 계정 검사에 실패하면 서버 로그인(쿠키)도 끊는다', async () => {
+    vi.mocked(api.post).mockResolvedValue({ access_token: 'token' });
+    vi.mocked(api.get).mockResolvedValue({ ...account, role: 'HOST' });
+    await expect(login({ username: 'qa', password: 'pw' })).rejects.toThrow(
+      '계정 정보를 확인할 수 없습니다.',
+    );
+    expect(api.post).toHaveBeenCalledWith('/api/v1/auth/admin/logout');
   });
 
   it('세션 복원에서 잘못된 계정이면 안내 화면용 결과를 돌려준다', async () => {

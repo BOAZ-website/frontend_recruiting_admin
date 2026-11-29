@@ -47,4 +47,14 @@ describe('로그인 만료 뒤 초안 복구', () => {
     sessionStorage.setItem(RECOVERED_DRAFTS_KEY, JSON.stringify({ '7:3:11': { memo: 1 } }));
     expect(takeRecoveredDraft(target)).toBeNull();
   });
+
+  it('고를 수 없는 판정(PENDING·모르는 값)이 든 초안은 쓰지 않는다', () => {
+    for (const decision of ['PENDING', 'FOO']) {
+      sessionStorage.setItem(
+        RECOVERED_DRAFTS_KEY,
+        JSON.stringify({ '7:3:11': { ...draft, decision } }),
+      );
+      expect(takeRecoveredDraft(target)).toBeNull();
+    }
+  });
 });

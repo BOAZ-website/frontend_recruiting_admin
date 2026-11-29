@@ -6,6 +6,7 @@
  *   · 탭 저장소(sessionStorage)라 탭을 닫으면 사라진다. 비밀번호·토큰은 담지 않는다.
  */
 import type { MyEvaluationDraft } from './myEvaluationForm';
+import { SELECTABLE_DECISIONS } from './types';
 
 export const RECOVERED_DRAFTS_KEY = 'boaz_recruit_drafts';
 
@@ -45,7 +46,9 @@ const isDraft = (value: unknown): value is MyEvaluationDraft => {
   return (
     typeof draft === 'object' &&
     draft !== null &&
-    (draft.decision === null || typeof draft.decision === 'string') &&
+    // 고를 수 있는 판정(PASS·HOLD·FAIL)이나 미선택만 되살린다. 그 밖의 값은 화면에서 고를 수 없는데 그대로 전송된다.
+    (draft.decision === null ||
+      (draft.decision !== undefined && SELECTABLE_DECISIONS.includes(draft.decision))) &&
     (draft.score === null || typeof draft.score === 'number') &&
     typeof draft.memo === 'string' &&
     typeof draft.interview_question === 'string'

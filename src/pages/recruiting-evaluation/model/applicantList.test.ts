@@ -44,4 +44,9 @@ describe('V-13 빈 답변', () => {
     expect(isAnswerEmpty({ Python: null, SQL: [], Linux: ' ' })).toBe(true);
     expect(isAnswerEmpty({ Python: null, SQL: ['학습'] })).toBe(false);
   });
+
+  it('표 칸이 문자열이 아닌 값이면 터지지 않고 비지 않은 것으로 본다', () => {
+    const odd = { Python: 3 } as unknown as Parameters<typeof isAnswerEmpty>[0];
+    expect(isAnswerEmpty(odd)).toBe(false);
+  });
 });

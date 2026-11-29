@@ -200,7 +200,10 @@ export function isAnswerEmpty(answer: ApplicantAnswerDto['answer']): boolean {
   if (answer === null || answer === undefined) return true;
   if (typeof answer === 'string') return answer.trim() === '';
   return Object.values(answer).every((value) =>
-    Array.isArray(value) ? value.length === 0 : value === null || value.trim() === '',
+    // 서버가 저장한 JSON 그대로라 모르는 모양(숫자 등)일 수 있다. 그리면서 터지지 않게 비지 않은 것으로 본다.
+    Array.isArray(value)
+      ? value.length === 0
+      : value === null || (typeof value === 'string' && value.trim() === ''),
   );
 }
 
