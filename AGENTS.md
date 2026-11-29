@@ -2,15 +2,22 @@
 
 사람과 AI 도구(Claude Code, Codex, Cursor 등)가 이 저장소에서 작업할 때 따르는 규칙.
 
+<!-- playbook-block:start 2026-11-29b -->
 ## 필수: engineering-playbook 먼저 받기
 
-- 이 저장소에서 처음 작업하기 전에 engineering-playbook을 이 저장소와 같은 상위 폴더에 클론한다. 이미 있으면 작업 전에 최신으로 받는다.
+- 이 저장소에서 작업하기 전에 engineering-playbook 공식 저장소의 `main`을 이 저장소와 같은 상위 폴더에 받아 둔다. 처음이면 클론하고, 이미 있으면 작업 전에 아래처럼 최신으로 맞춘다.
   ```bash
-  git clone https://github.com/BOAZ-website/engineering-playbook.git ../engineering-playbook
-  git -C ../engineering-playbook pull --ff-only   # 이미 있을 때
+  git clone https://github.com/BOAZ-website/engineering-playbook.git ../engineering-playbook   # 처음 한 번
+  git -C ../engineering-playbook fetch origin main
+  git -C ../engineering-playbook switch main
+  git -C ../engineering-playbook merge --ff-only origin/main
+  git -C ../engineering-playbook remote get-url origin   # https://github.com/BOAZ-website/engineering-playbook(.git)이어야 함
+  git -C ../engineering-playbook status -sb             # "## main...origin/main" 한 줄만 나와야 함
   ```
-- 브랜치·커밋·이슈·PR·리뷰·권한을 포함한 모든 개발 규칙은 engineering-playbook의 지침을 따른다. 이 파일과 playbook 내용이 다르면 playbook이 우선한다.
-- AI 도구는 `../engineering-playbook`이 없거나 최신으로 받지 못하면 개발 작업(코드 수정, 커밋, 이슈·PR 생성)을 시작하지 않고 사용자에게 클론을 요청한다. playbook 없이 AI로 개발할 수 없다.
+- 확인 기준: `origin`이 공식 저장소이고, `main` 브랜치이며, `origin/main`과 같은 커밋이고(앞서거나 뒤처지지 않음), 수정한 파일이 없을 때만 그 내용을 따른다. 포크, 다른 브랜치, 로컬 수정이 있는 상태의 playbook은 기준으로 쓰지 않는다.
+- 브랜치·커밋·이슈·PR·리뷰·권한·문서 작성을 포함한 모든 개발 규칙은 engineering-playbook의 지침을 따른다. 이 파일과 playbook 내용이 다르면 playbook이 우선한다.
+- AI 도구는 위 확인 기준을 만족하지 못하면 개발 작업(코드 수정, 커밋, 이슈·PR 생성)을 시작하지 않고 사용자에게 알린다. playbook 없이 AI로 개발할 수 없다.
+<!-- playbook-block:end -->
 
 ## 협업 규칙
 
@@ -23,7 +30,7 @@
 - 커밋: 규약 없음(혼재). 최근 커밋은 `type: 설명 (#이슈번호)` 형식이고 훅은 없음
 - PR 저장소별 확인: `npm run lint`·`format:check`·`check-types`·`build` 통과, UI 변경 시 전후 화면
 
-<!-- playbook-block:start 2026-11-29 -->
+<!-- playbook-block:start 2026-11-29b -->
 ## 작업별로 먼저 읽을 playbook 문서
 
 규칙은 아래 문서에만 있다. 이 파일에 기준을 복사하지 않는다. 해당 작업을 하기 전에 그 절을 읽고 따른다.
@@ -34,6 +41,7 @@
 | 브랜치·커밋 | `conventions/git.md`, 이 저장소 값은 `conventions/repos.md`의 이 저장소 행 |
 | PR 올리기·머지 | `conventions/issue-pr.md` "PR 제목과 이슈 연결", "PR", "체크리스트 완료와 머지·종료" |
 | 리뷰 | `conventions/code-review.md` |
+| 문서 작성(README, 주석, 이슈·PR 본문 포함) | `conventions/doc-writing.md` |
 | AI 도구 사용 | `conventions/ai-usage.md` |
 
 - 이 저장소의 Project 기본값: 관리자 페이지 개발
