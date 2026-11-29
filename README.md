@@ -49,6 +49,25 @@ npm run dev
 | `npm run lint`         | ESLint                      |
 | `npm run format:check` | Prettier 형식 검사          |
 
+### 로컬에서 운영 API로 확인하기
+
+운영 API는 `localhost`의 요청을 CORS로 막고, 로그인 유지 쿠키도 `SameSite=Strict`라 `localhost`에 붙지 않습니다. 그래서 개발 서버가 `/api-proxy`로 받은 요청을 운영 API로 넘기게 합니다(`vite.config.ts`의 `server.proxy`). `npm run dev`에서만 동작하고 빌드 결과물에는 들어가지 않습니다.
+
+```bash
+# .env.development.local (커밋하지 않음)
+VITE_API_BASE_URL=/api-proxy
+DEV_PROXY_TARGET=https://api.bigdataboaz.com
+```
+
+- 실제 운영 데이터입니다. 지원자 개인정보가 보이므로 화면 캡처·공유에 주의합니다.
+- 로컬에서 로그인하면 같은 계정으로 열어 둔 배포 화면의 로그인이 다음 재발급 때 풀립니다. 백엔드가 계정마다 재발급 토큰을 하나만 둡니다.
+- 평가 저장·최종 판정은 실제 평가를 바꿉니다. 화면 확인만 하고 저장은 누르지 않습니다.
+- 프록시는 운영 API의 CORS 검사를 건너뜁니다(요청의 `Origin`을 지웁니다). 그래서 다른 출처에서 온 요청은 막지만(`Sec-Fetch-Site`가 `same-origin`이 아니면 404), 개발 서버를 켜 둔 동안 이 컴퓨터에서 운영 API로 가는 통로가 하나 열린다는 점을 알고 씁니다.
+- `npm run dev -- --host`로 띄우지 않습니다. 같은 네트워크의 다른 기기가 프록시에 닿습니다.
+- 확인이 끝나면 로그아웃합니다. `localhost`에 운영 재발급 쿠키가 남지 않게 하기 위함이고, 로그인이 이상하게 풀릴 때도 로그아웃 뒤 다시 로그인합니다.
+- `npm run build -- --mode development`처럼 development 모드로 빌드하지 않습니다. `.env.development.local`이 읽혀 배포 화면이 `/api-proxy`를 부르게 됩니다.
+- Chrome에서 확인합니다. Safari는 `http://localhost`에서 `Secure` 쿠키를 저장하지 않아 새로고침 뒤 로그인이 풀릴 수 있습니다.
+
 ## 배포할 때 확인할 것
 
 - 도메인의 루트(`/`)에 올리도록 빌드합니다. 하위 경로(예: `/recruit/`)에 올리면 JS·CSS 경로가 맞지 않아 화면이 뜨지 않습니다.
