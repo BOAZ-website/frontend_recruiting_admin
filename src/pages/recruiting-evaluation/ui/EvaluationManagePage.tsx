@@ -132,6 +132,7 @@ export function EvaluationManagePage({
     saveMyEvaluation,
     updateFinalDecision,
     pendingFinalDecisions,
+    skippedApplicantCount,
   } = useEvaluationData(recruitmentId, account.adminId);
   const canWriteFinalDecision = canWriteFinalDecisionOf(account, track);
 
@@ -585,6 +586,17 @@ export function EvaluationManagePage({
             : MAIN_TAB_TITLES[mainTab]}
         </h1>
       </div>
+
+      {skippedApplicantCount > 0 && (
+        // 값이 이상한 지원서는 목록에서 빼고 그린다. 평가에서 조용히 빠지지 않게 건수를 알린다.
+        <p
+          role="alert"
+          className="rounded-md border border-slate-200 bg-white px-4 py-3 text-xs text-slate-700"
+        >
+          지원서 {skippedApplicantCount}건은 정보를 확인할 수 없어 목록에서 뺐습니다. 서비스운영팀에
+          알려 주세요.
+        </p>
+      )}
 
       {mainTab === 'applicants' && (
         <ApplicantsOverview

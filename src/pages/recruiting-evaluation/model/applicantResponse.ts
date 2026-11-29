@@ -1,6 +1,8 @@
 /**
- * 지원자 목록 응답(REC-ADMIN-13·14) 검사. 모르는 상태·부문·판정 값이 오면 라벨이 비거나 집계에서 빠지므로,
- * 그리지 않고 '지원자 정보를 불러오지 못했습니다.'로 알린다. 다시 읽어도 같은 응답이라 저절로 다시 읽지 않는다.
+ * 지원자 목록 응답(REC-ADMIN-13·14) 검사.
+ *   · 배열이 아니거나 id가 없는 등 구조가 틀리면 '지원자 정보를 불러오지 못했습니다.'로 알린다(다시 읽어도 같아 저절로 다시 읽지 않는다).
+ *   · 한 건의 값만 이상하면(모르는 상태·부문·판정, 그리다 깨질 필드 모양, 제출했는데 부문이 빈 지원서) 그 건만 빼고 나머지는 그린다.
+ *     뺀 건수는 화면 위에 알려 평가에서 조용히 빠지지 않게 한다. 한 건 때문에 평가자 전원이 막히지 않게 하기 위해서다.
  */
 import type { EvaluationDecision } from './types';
 
@@ -27,24 +29,25 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 const isNullableString = (value: unknown) => value === null || typeof value === 'string';
 
-function isSummary(value: unknown): boolean {
+/** 구조 검사: 배열이고 모든 항목이 숫자 id를 가진 객체인지. */
+const isIdList = (value: unknown): value is Record<string, unknown>[] =>
+  Array.isArray(value) && value.every((item) => isRecord(item) && typeof item.id === 'number');
+
+function isSummary(value: Record<string, unknown>): boolean {
   return (
-    isRecord(value) &&
-    typeof value.id === 'number' &&
     STATUSES.includes(value.status) &&
-    // 부문은 임시저장에서 비어 있을 수 있다.
-    (value.track === null || TRACKS.includes(value.track)) &&
-    isNullableString(value.name) &&
-    // 검색(toLowerCase)과 인적사항(filter)이 메서드를 부르는 필드. 모양이 다르면 그리다 깨지므로 여기서 거른다.
-    ['email', 'university', 'major'].every((field) => isNullableString(value[field])) &&
+    // 부문은 임시저장에서만 비어 있을 수 있다. 제출했는데 비면 어느 부문 목록에도 나오지 않아 평가에서 빠진다.
+    (TRACKS.includes(value.track) || (value.track === null && value.status === 'DRAFT')) &&
+    // 화면이 글자 메서드(검색 toLowerCase, 전화번호 replace)를 부르는 필드는 글자이거나 비어 있어야 한다.
+    ['name', 'email', 'phone', 'university', 'major'].every((field) =>
+      isNullableString(value[field]),
+    ) &&
     (value.minor_double_major == null || Array.isArray(value.minor_double_major))
   );
 }
 
-function isEvaluation(value: unknown): boolean {
+function isEvaluation(value: Record<string, unknown>): boolean {
   return (
-    isRecord(value) &&
-    typeof value.id === 'number' &&
     ['pass_count', 'hold_count', 'fail_count', 'total_score'].every(
       (field) => typeof value[field] === 'number',
     ) &&
@@ -53,12 +56,34 @@ function isEvaluation(value: unknown): boolean {
   );
 }
 
-/** 지원서 요약과 평가 집계 응답을 검사한다. 맞지 않으면 InvalidResponseError를 던진다. */
-export function assertApplicantResponses(summaries: unknown, evaluations: unknown): void {
-  const isValid =
-    Array.isArray(summaries) &&
-    summaries.every(isSummary) &&
-    Array.isArray(evaluations) &&
-    evaluations.every(isEvaluation);
-  if (!isValid) throw new InvalidResponseError();
+export interface CheckedApplicantResponses<S, E> {
+  summaries: S[];
+  evaluations: E[];
+  /** 값이 이상해 뺀 지원서 수. 0보다 크면 화면이 알린다. */
+  skippedCount: number;
+}
+
+/**
+ * 지원서 요약과 평가 집계 응답을 검사한다. 구조가 틀리면 InvalidResponseError를 던지고,
+ * 값이 이상한 지원서는 요약·집계 모두에서 빼고(집계만 빼면 판정이 '미정'으로 잘못 보인다) 그 수를 돌려준다.
+ */
+export function checkApplicantResponses<S, E>(
+  summaries: S[],
+  evaluations: E[],
+): CheckedApplicantResponses<S, E> {
+  // 타입은 서버 계약일 뿐이라 실제 값은 모르는 것으로 보고 검사한다.
+  const rawSummaries: unknown = summaries;
+  const rawEvaluations: unknown = evaluations;
+  if (!isIdList(rawSummaries) || !isIdList(rawEvaluations)) throw new InvalidResponseError();
+  const badIds = new Set<unknown>([
+    ...rawSummaries.filter((item) => !isSummary(item)).map((item) => item.id),
+    ...rawEvaluations.filter((item) => !isEvaluation(item)).map((item) => item.id),
+  ]);
+  const keep = (item: Record<string, unknown>) => !badIds.has(item.id);
+  const keptSummaries = rawSummaries.filter(keep);
+  return {
+    summaries: keptSummaries as S[],
+    evaluations: rawEvaluations.filter(keep) as E[],
+    skippedCount: rawSummaries.length - keptSummaries.length,
+  };
 }

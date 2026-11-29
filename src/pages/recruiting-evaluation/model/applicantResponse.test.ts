@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { summaryOf } from '@/test/fakeRecruitmentApi';
 
-import { assertApplicantResponses, InvalidResponseError } from './applicantResponse';
+import { checkApplicantResponses, InvalidResponseError } from './applicantResponse';
 
 const evaluation = {
   id: 1,
@@ -15,32 +15,52 @@ const evaluation = {
 };
 
 describe('지원자 목록 응답 검증', () => {
-  it('아는 값이면 통과한다(임시저장의 빈 부문 포함)', () => {
-    expect(() =>
-      assertApplicantResponses(
-        [
-          summaryOf(1),
-          summaryOf(2, { status: 'DRAFT', track: null as never, major: null }),
-          summaryOf(3, { minor_double_major: ['경영학', null] }),
-        ],
-        [evaluation],
-      ),
-    ).not.toThrow();
+  const check = (summaries: unknown, evaluations: unknown) =>
+    checkApplicantResponses(summaries as never[], evaluations as never[]);
+
+  it('아는 값이면 모두 남긴다(임시저장의 빈 부문·빈 전공 포함)', () => {
+    const result = check(
+      [
+        summaryOf(1),
+        summaryOf(2, { status: 'DRAFT', track: null as never, major: null }),
+        summaryOf(3, { minor_double_major: ['경영학', null] }),
+      ],
+      [evaluation],
+    );
+    expect(result.summaries).toHaveLength(3);
+    expect(result.skippedCount).toBe(0);
   });
 
-  it('모르는 상태·부문·판정이나 배열이 아닌 응답은 InvalidResponseError', () => {
-    const cases: [unknown, unknown][] = [
-      [[{ ...summaryOf(1), status: 'WITHDRAWN' }], [evaluation]],
-      [[{ ...summaryOf(1), track: 'MARKETING' }], [evaluation]],
-      [[{ ...summaryOf(1), email: 1 }], [evaluation]],
-      [[{ ...summaryOf(1), minor_double_major: '경영학' }], [evaluation]],
-      [[summaryOf(1)], [{ ...evaluation, final_decision: 'MAYBE' }]],
-      [[summaryOf(1)], [{ ...evaluation, my_decision: 'MAYBE' }]],
-      [[summaryOf(1)], [{ ...evaluation, total_score: '5' }]],
-      [{ items: [] }, []],
+  it('한 건의 값만 이상하면 그 건만 빼고 나머지는 남긴다', () => {
+    const cases: [string, unknown, unknown][] = [
+      ['모르는 상태', { ...summaryOf(1), status: 'WITHDRAWN' }, evaluation],
+      ['모르는 부문(ALL 포함)', { ...summaryOf(1), track: 'ALL' }, evaluation],
+      ['제출했는데 빈 부문', { ...summaryOf(1), track: null }, evaluation],
+      ['숫자 전화번호', { ...summaryOf(1), phone: 1012345678 }, evaluation],
+      ['숫자 이메일', { ...summaryOf(1), email: 1 }, evaluation],
+      ['배열이 아닌 복수전공', { ...summaryOf(1), minor_double_major: '경영학' }, evaluation],
+      ['모르는 최종 판정', summaryOf(1), { ...evaluation, final_decision: 'MAYBE' }],
+      ['모르는 내 판정', summaryOf(1), { ...evaluation, my_decision: 'MAYBE' }],
+      ['글자 점수', summaryOf(1), { ...evaluation, total_score: '5' }],
     ];
-    for (const [summaries, evaluations] of cases) {
-      expect(() => assertApplicantResponses(summaries, evaluations)).toThrow(InvalidResponseError);
+    for (const [name, badSummary, badEvaluation] of cases) {
+      const result = check([badSummary, summaryOf(2)], [badEvaluation, { ...evaluation, id: 2 }]);
+      expect(
+        result.summaries.map((item) => (item as { id: number }).id),
+        name,
+      ).toEqual([2]);
+      // 집계만 남으면 판정이 잘못 보이므로 같은 id의 집계도 뺀다.
+      expect(
+        result.evaluations.map((item) => (item as { id: number }).id),
+        name,
+      ).toEqual([2]);
+      expect(result.skippedCount, name).toBe(1);
     }
+  });
+
+  it('배열이 아니거나 id가 없는 구조 오류는 InvalidResponseError', () => {
+    expect(() => check({ items: [] }, [])).toThrow(InvalidResponseError);
+    expect(() => check([{ name: '이름만' }], [])).toThrow(InvalidResponseError);
+    expect(() => check([summaryOf(1)], null)).toThrow(InvalidResponseError);
   });
 });
