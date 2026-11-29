@@ -25,4 +25,4 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pr:
-    uses: BOAZ-website/engineering-playbook/.github/workflows/repo-rule-keeper.yml@v2
+    uses: BOAZ-website/engineering-playbook/.github/workflows/repo-rule-keeper.yml@fix/104-rrk-final
