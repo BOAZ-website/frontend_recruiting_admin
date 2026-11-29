@@ -10,6 +10,7 @@ import {
   canWriteFinalDecisionOf,
   DEFAULT_REVIEW_QUERY,
   filterReviewList,
+  ownSummaryTrackOf,
   type ReviewListQuery,
   visibleTracksOf,
 } from '../model/applicantList';
@@ -592,6 +593,7 @@ export function EvaluationManagePage({
           onEvaluate={handleEvaluateFromOverview}
           visibleTracks={visibleTracksOf(account)}
           canViewAllApplicants={canViewAllApplicants(account)}
+          ownSummaryTrack={ownSummaryTrackOf(account)}
         />
       )}
 

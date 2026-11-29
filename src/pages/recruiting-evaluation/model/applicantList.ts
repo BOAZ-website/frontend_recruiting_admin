@@ -151,6 +151,17 @@ export function visibleTracksOf(
   return TRACK_ORDER.filter((track) => track === account.track);
 }
 
+/**
+ * 지원 현황 요약 3칸과 사이드바 부문 이름에 쓰는 본인 부문(C-01). 화면 표시만 가르고 조회·평가 권한은 바꾸지 않는다.
+ * 전 부문 계정(차기대표진·MASTER)과 부문이 ALL·비었거나 모르는 계정은 null이라 기존 6칸·전체 지원 현황을 그대로 쓴다.
+ */
+export function ownSummaryTrackOf(
+  account: Pick<AuthSession, 'role' | 'teamName' | 'track'>,
+): TrackType | null {
+  if (canViewAllApplicants(account)) return null;
+  return TRACK_ORDER.find((track) => track === account.track) ?? null;
+}
+
 /** 비어 있는 값(null·빈 문자열·빈 목록)은 '-'로 보여 준다. DRAFT는 입력하지 않은 개인정보가 null이다. */
 export function displayValue(
   value: string | number | boolean | readonly string[] | null | undefined,

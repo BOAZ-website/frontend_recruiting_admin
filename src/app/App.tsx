@@ -7,6 +7,7 @@ import { trackImageOf } from '@/entities/user/model/trackImage';
 import { fetchRecruitments, type RecruitmentDto } from '@/entities/recruitment/api/recruitmentApi';
 import {
   canViewAllApplicants,
+  ownSummaryTrackOf,
   visibleTracksOf,
 } from '@/pages/recruiting-evaluation/model/applicantList';
 import {
@@ -362,8 +363,18 @@ export default function App() {
     item.tab === menu.tab &&
     (item.tab !== 'my' || (menu.tab === 'my' && item.track === menu.track));
   // 관리자 콘솔 사이드바의 "서류 평가 관리" 메뉴와 같은 묶음과 이름이다.
+  // 본인 부문만 보는 계정은 지원 현황 메뉴 이름만 부문에 맞춘다(C-01). 메뉴 식별자·이동·기억은 그대로다.
+  const ownSummaryTrack = ownSummaryTrackOf(session);
   const menuGroups: { title: string; menus: { item: Menu; label: string }[] }[] = [
-    { title: '평가 현황', menus: [{ item: { tab: 'applicants' }, label: '전체 지원 현황' }] },
+    {
+      title: '평가 현황',
+      menus: [
+        {
+          item: { tab: 'applicants' },
+          label: ownSummaryTrack ? `${TRACK_LABELS[ownSummaryTrack]} 지원 현황` : '전체 지원 현황',
+        },
+      ],
+    },
     {
       title: '서류 평가',
       menus: tracks.map((track) => ({ item: { tab: 'my', track }, label: TRACK_LABELS[track] })),
