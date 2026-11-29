@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import { ApiError } from '@/shared/api/client';
 import { openRowOnKey } from '@/shared/lib/rowKeyboard';
 import { useLoaded } from '@/shared/lib/useLoaded';
 import { FilterDropdown, type FilterDropdownOption } from '@/shared/ui/FilterDropdown';
@@ -170,7 +171,9 @@ export function MyEvaluationList({
 
   // 한 번도 읽지 못했을 때만 가운데 로딩 표시를 둔다(실패면 잠시 뒤 다시 읽는다).
   // 이미 보여 준 목록이 있으면 다시 읽기에 실패해도 표를 남기고 위에 안내만 둔다(C-03).
-  if (!list.data) {
+  // 단, 서버가 권한 없음(403)으로 거절하면 지원자 정보를 더 보이지 않게 표를 숨긴다.
+  const isAccessDenied = list.error instanceof ApiError && list.error.status === 403;
+  if (!list.data || isAccessDenied) {
     return <ListLoading error={list.error} isLoading={list.isLoading} onRetry={list.reload} />;
   }
 

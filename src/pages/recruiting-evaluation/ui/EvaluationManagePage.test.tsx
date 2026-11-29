@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuthSession } from '@/entities/auth/model/types';
+import { ApiError } from '@/shared/api/apiError';
 import { fake, ME } from '@/test/fakeRecruitmentApi';
 import {
   click,
@@ -225,6 +226,22 @@ describe('C-03 최종 평가 저장 실패 후 재조회 실패', () => {
     await click(getByText(document, 'button', '다시 불러오기'));
     await waitFor(() => expect(document.body.textContent).not.toContain('목록을 새로 불러오지'));
     expect(document.querySelectorAll('tbody tr')).toHaveLength(3);
+  });
+});
+
+describe('재조회가 권한 없음(403)으로 거절될 때', () => {
+  it('이미 보이던 지원자 표를 숨기고 권한 안내만 둔다', async () => {
+    fake.finalDecisionError = new Error('PATCH 실패');
+    await renderList({ ...account, role: 'SUPER', teamName: '대표진' });
+    const button = await waitFor(() =>
+      getBySelector(document, 'button[aria-label="지원자1 최종 평가"]'),
+    );
+    fake.listErrors = [new ApiError(403, 'ACCESS_DENIED', '')];
+    await click(button);
+    await click(getByText(document, '[role="option"]', '합격'));
+
+    await waitFor(() => expect(document.body.textContent).toContain('볼 수 있는 권한이 없습니다.'));
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(0);
   });
 });
 
