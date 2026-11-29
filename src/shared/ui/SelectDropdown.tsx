@@ -132,7 +132,7 @@ export function SelectDropdown<T extends string>({
         aria-expanded={isOpen}
         {...keyboard.buttonProps}
         disabled={disabled}
-        onClick={() => setIsOpen((open) => !open)}
+        onClick={keyboard.onClick}
         onKeyDown={keyboard.onKeyDown}
         className={`relative cursor-pointer rounded-sm disabled:cursor-not-allowed disabled:opacity-50 border border-slate-200 bg-white pl-2.5 pr-7 text-xs font-semibold text-slate-800 shadow-2xs outline-none transition-colors hover:border-slate-300 focus:border-slate-400 ${buttonClassName}`}
       >

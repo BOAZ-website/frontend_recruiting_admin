@@ -57,7 +57,7 @@ export function FilterDropdown<T extends string>({
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         {...keyboard.buttonProps}
-        onClick={() => setIsOpen((open) => !open)}
+        onClick={keyboard.onClick}
         onKeyDown={keyboard.onKeyDown}
         className={`h-9 min-w-24 ${isFullWidth ? 'w-full' : ''} rounded-sm border border-slate-200 bg-white pl-3 pr-9 text-left text-xs font-medium text-slate-800 shadow-2xs outline-none transition-colors hover:border-slate-300 focus:border-slate-400 cursor-pointer`}
       >

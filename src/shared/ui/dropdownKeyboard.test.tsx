@@ -75,6 +75,17 @@ describe.each(['select', 'filter'] as const)('%s 드롭다운 키보드(C-02, N2
     expect(escape.defaultPrevented).toBe(true);
   });
 
+  it('버튼은 combobox 역할이고, 마우스로 열면 포커스를 받아 Esc로 닫힌다(Safari 클릭 포커스)', async () => {
+    screen = await render(<SelectInRow Dropdown={kind} />);
+    expect(button().getAttribute('role')).toBe('combobox');
+    // jsdom의 click()은 Safari처럼 버튼에 포커스를 주지 않는다.
+    await click(button());
+    expect(listbox()).not.toBeNull();
+    expect(document.activeElement).toBe(button());
+    await keyDown(button(), 'Escape');
+    expect(listbox()).toBeNull();
+  });
+
   it('마우스로 항목을 눌러도 고르고 닫힌다', async () => {
     screen = await render(<SelectInRow Dropdown={kind} />);
     await click(button());
