@@ -251,8 +251,9 @@ describe('재조회가 권한 없음(403)으로 거절될 때', () => {
     expect(document.querySelectorAll('tbody tr')).toHaveLength(0);
 
     // 잠시 뒤 저절로 다시 읽어 성공하면 표가 돌아온다.
+    // 자동 재시도(3초)를 기다리므로 이 시험은 기본 제한 시간(5초)보다 넉넉히 둔다(아래 10_000).
     await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(3), 5000);
-  });
+  }, 10_000);
 });
 
 describe('지원자 이동 키', () => {
