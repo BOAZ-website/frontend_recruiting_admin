@@ -238,8 +238,12 @@ export default function App() {
     // 토큰 재발급까지 거절되면(로그인이 정말 끝남) 로그인 화면으로 돌아간다.
     // 같은 계정으로 다시 로그인하면 이어서 쓸 수 있게 미저장 초안과 보던 화면은 남긴다(계정 id로 구분한다).
     setSessionExpiredHandler(() => {
-      keepDraftForRelogin();
-      window.alert('로그인이 만료되었습니다. 다시 로그인해 주세요.');
+      const hasKeptDraft = keepDraftForRelogin();
+      window.alert(
+        hasKeptDraft
+          ? '로그인이 만료되었습니다. 다시 로그인해 주세요.\n저장하지 않은 평가는 30분 동안 이 탭에 남아 같은 계정으로 다시 로그인하면 이어서 쓸 수 있습니다. 공용 PC라면 탭을 닫아 주세요.'
+          : '로그인이 만료되었습니다. 다시 로그인해 주세요.',
+      );
       setSession(null);
     });
     return () => setSessionExpiredHandler(null);

@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  DRAFT_TTL_MS,
   forgetRecoveredDrafts,
   keepDraftForRelogin,
   RECOVERED_DRAFTS_KEY,
@@ -30,7 +31,7 @@ describe('로그인 만료 뒤 초안 복구', () => {
 
   it('미저장 초안이 없으면 아무것도 남기지 않는다', () => {
     const unregister = registerDraftSnapshot(() => null);
-    keepDraftForRelogin();
+    expect(keepDraftForRelogin()).toBe(false);
     unregister();
     expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).toBeNull();
   });
@@ -44,7 +45,10 @@ describe('로그인 만료 뒤 초안 복구', () => {
   });
 
   it('모양이 깨진 값은 쓰지 않는다', () => {
-    sessionStorage.setItem(RECOVERED_DRAFTS_KEY, JSON.stringify({ '7:3:11': { memo: 1 } }));
+    sessionStorage.setItem(
+      RECOVERED_DRAFTS_KEY,
+      JSON.stringify({ '7:3:11': { draft: { memo: 1 }, savedAt: Date.now() } }),
+    );
     expect(takeRecoveredDraft(target)).toBeNull();
   });
 
@@ -52,9 +56,25 @@ describe('로그인 만료 뒤 초안 복구', () => {
     for (const decision of ['PENDING', 'FOO']) {
       sessionStorage.setItem(
         RECOVERED_DRAFTS_KEY,
-        JSON.stringify({ '7:3:11': { ...draft, decision } }),
+        JSON.stringify({ '7:3:11': { draft: { ...draft, decision }, savedAt: Date.now() } }),
       );
       expect(takeRecoveredDraft(target)).toBeNull();
     }
+  });
+
+  it('남긴 지 30분이 지난 초안은 쓰지 않고 저장소에서도 지운다', () => {
+    const unregister = registerDraftSnapshot(() => ({ ...target, draft }));
+    expect(keepDraftForRelogin(1_000)).toBe(true);
+    unregister();
+
+    expect(takeRecoveredDraft(target, 1_000 + DRAFT_TTL_MS)).toBeNull();
+    expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).toBeNull();
+  });
+
+  it('30분 안이면 되살린다', () => {
+    const unregister = registerDraftSnapshot(() => ({ ...target, draft }));
+    keepDraftForRelogin(1_000);
+    unregister();
+    expect(takeRecoveredDraft(target, 1_000 + DRAFT_TTL_MS - 1)).toEqual(draft);
   });
 });

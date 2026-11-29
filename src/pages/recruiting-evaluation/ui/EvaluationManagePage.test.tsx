@@ -321,10 +321,8 @@ describe('로그인 만료 뒤 초안 복구와 화면 기억', () => {
       'boaz_recruit_drafts',
       JSON.stringify({
         [`${adminId}:3:1`]: {
-          decision: 'HOLD',
-          score: 3,
-          memo: '만료 전 쓰던 메모',
-          interview_question: '',
+          draft: { decision: 'HOLD', score: 3, memo: '만료 전 쓰던 메모', interview_question: '' },
+          savedAt: Date.now(),
         },
       }),
     );

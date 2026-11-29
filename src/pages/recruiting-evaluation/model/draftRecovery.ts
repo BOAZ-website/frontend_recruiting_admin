@@ -4,11 +4,20 @@
  *   · 계정 id·공고 id·지원서 id가 모두 같을 때만 꺼낸다. 다른 계정에는 보이지도 보내지도 않는다.
  *   · 꺼내면 저장소에서 지운다. 서버에는 자동으로 저장하지 않고, 사용자가 저장 버튼을 눌러야 저장한다.
  *   · 탭 저장소(sessionStorage)라 탭을 닫으면 사라진다. 비밀번호·토큰은 담지 않는다.
+ *   · 남긴 지 DRAFT_TTL_MS(30분)가 지나면 버린다. 공용 PC에서 다음 사람이 오래 남은 메모를 읽지 않게 하기 위해서다.
  */
 import type { MyEvaluationDraft } from './myEvaluationForm';
 import { SELECTABLE_DECISIONS } from './types';
 
 export const RECOVERED_DRAFTS_KEY = 'boaz_recruit_drafts';
+/** 로그인 만료 뒤 초안을 남겨 두는 시간. */
+export const DRAFT_TTL_MS = 30 * 60_000;
+
+interface KeptDraft {
+  draft: MyEvaluationDraft;
+  /** 남긴 시각(밀리초). */
+  savedAt: number;
+}
 
 export interface DraftSnapshot {
   adminId: number;
@@ -20,16 +29,23 @@ export interface DraftSnapshot {
 const keyOf = ({ adminId, recruitmentId, applicantId }: Omit<DraftSnapshot, 'draft'>) =>
   `${adminId}:${recruitmentId}:${applicantId}`;
 
-function readAll(): Record<string, MyEvaluationDraft> {
+/** 남긴 초안 목록. 30분이 지난 것은 빼고 돌려준다. */
+function readAll(now = Date.now()): Record<string, KeptDraft> {
   try {
     const value: unknown = JSON.parse(sessionStorage.getItem(RECOVERED_DRAFTS_KEY) ?? '{}');
-    return value && typeof value === 'object' ? (value as Record<string, MyEvaluationDraft>) : {};
+    if (!value || typeof value !== 'object') return {};
+    return Object.fromEntries(
+      Object.entries(value as Record<string, Partial<KeptDraft>>).filter(
+        (entry): entry is [string, KeptDraft] =>
+          typeof entry[1]?.savedAt === 'number' && now - entry[1].savedAt < DRAFT_TTL_MS,
+      ),
+    );
   } catch {
     return {};
   }
 }
 
-function writeAll(drafts: Record<string, MyEvaluationDraft>) {
+function writeAll(drafts: Record<string, KeptDraft>) {
   try {
     if (Object.keys(drafts).length) {
       sessionStorage.setItem(RECOVERED_DRAFTS_KEY, JSON.stringify(drafts));
@@ -66,21 +82,25 @@ export function registerDraftSnapshot(provider: () => DraftSnapshot | null): () 
   };
 }
 
-/** 세션이 끝날 때 부른다. 열린 화면에 미저장 초안이 있으면 남긴다. */
-export function keepDraftForRelogin(): void {
+/** 세션이 끝날 때 부른다. 열린 화면에 미저장 초안이 있으면 남기고 true를 돌려준다(화면이 공용 PC 안내를 붙인다). */
+export function keepDraftForRelogin(now = Date.now()): boolean {
   const snapshot = snapshotOf?.();
-  if (!snapshot) return;
-  writeAll({ ...readAll(), [keyOf(snapshot)]: snapshot.draft });
+  if (!snapshot) return false;
+  writeAll({ ...readAll(now), [keyOf(snapshot)]: { draft: snapshot.draft, savedAt: now } });
+  return true;
 }
 
 /** 같은 계정·공고·지원서의 남긴 초안을 꺼낸다(꺼내면 지운다). 없으면 null. */
-export function takeRecoveredDraft(target: Omit<DraftSnapshot, 'draft'>): MyEvaluationDraft | null {
-  const drafts = readAll();
-  const draft = drafts[keyOf(target)];
-  if (draft === undefined) return null;
+export function takeRecoveredDraft(
+  target: Omit<DraftSnapshot, 'draft'>,
+  now = Date.now(),
+): MyEvaluationDraft | null {
+  // 읽으면서 30분이 지난 초안은 빠지므로, 다시 쓰면 저장소에서도 지워진다.
+  const drafts = readAll(now);
+  const kept = drafts[keyOf(target)];
   delete drafts[keyOf(target)];
   writeAll(drafts);
-  return isDraft(draft) ? draft : null;
+  return kept && isDraft(kept.draft) ? kept.draft : null;
 }
 
 /** 정상 로그아웃 때 남긴 초안을 모두 지운다. */

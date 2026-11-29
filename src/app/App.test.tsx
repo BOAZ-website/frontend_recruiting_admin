@@ -58,7 +58,10 @@ describe('App 계정별 처리', () => {
     sessionStorage.setItem(
       RECOVERED_DRAFTS_KEY,
       JSON.stringify({
-        '1:3:7': { decision: null, score: null, memo: '앞 계정 메모', interview_question: '' },
+        '1:3:7': {
+          draft: { decision: null, score: null, memo: '앞 계정 메모', interview_question: '' },
+          savedAt: Date.now(),
+        },
       }),
     );
     restored.session = account({ adminId: 2 });
@@ -71,7 +74,10 @@ describe('App 계정별 처리', () => {
 
   it('같은 계정으로 다시 로그인하면 남긴 초안을 그대로 둔다', async () => {
     const drafts = JSON.stringify({
-      '2:3:7': { decision: null, score: null, memo: '내 메모', interview_question: '' },
+      '2:3:7': {
+        draft: { decision: null, score: null, memo: '내 메모', interview_question: '' },
+        savedAt: Date.now(),
+      },
     });
     sessionStorage.setItem('boaz_recruit_screen_owner', '2');
     sessionStorage.setItem(RECOVERED_DRAFTS_KEY, drafts);
