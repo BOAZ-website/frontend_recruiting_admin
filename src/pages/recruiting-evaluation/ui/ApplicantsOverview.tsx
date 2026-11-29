@@ -36,7 +36,7 @@ interface ApplicantsOverviewProps {
   onEvaluate: (applicantId: number) => void;
   /** 평가할 수 있는 부문(visibleTracksOf). 전 부문을 볼 수 없는 계정은 목록도 이 부문만 보여 준다. 요약 지표는 서버가 준 응답 전체를 센다. */
   visibleTracks: TrackType[];
-  /** 전 부문 지원서를 보는 계정(차기대표진, 서비스운영팀장 MASTER)인지. 아니면 본인 부문의 제출 완료 지원서만 보여 준다. */
+  /** 전 부문 지원서를 보는 계정(차기대표진)인지. 아니면 본인 부문의 제출 완료 지원서만 보여 준다. */
   canViewAllApplicants: boolean;
   /** 요약을 본인 부문 3칸으로 줄여 보일 부문(ownSummaryTrackOf). null이면 기존 6칸이다. 표시만 가르고 집계 범위는 같다. */
   ownSummaryTrack: TrackType | null;
@@ -287,7 +287,7 @@ export function ApplicantsOverview({
           fetchAnswers={fetchAnswers}
           onClose={() => setDetail(null)}
           onMissing={handleMissing}
-          // 서비스운영팀장(MASTER)은 다른 부문도 보지만 평가 메뉴는 본인 부문만 있다.
+          // 평가할 수 있는 부문의 지원자에만 평가 버튼을 둔다.
           onEvaluate={
             detail.track !== null && visibleTracks.includes(detail.track) ? onEvaluate : undefined
           }

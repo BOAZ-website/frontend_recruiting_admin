@@ -7,6 +7,7 @@ import { trackImageOf } from '@/entities/user/model/trackImage';
 import { fetchRecruitments, type RecruitmentDto } from '@/entities/recruitment/api/recruitmentApi';
 import {
   canViewAllApplicants,
+  hasEvaluationAccess,
   ownSummaryTrackOf,
   visibleTracksOf,
 } from '@/pages/recruiting-evaluation/model/applicantList';
@@ -365,21 +366,30 @@ export default function App() {
   // 관리자 콘솔 사이드바의 "서류 평가 관리" 메뉴와 같은 묶음과 이름이다.
   // 본인 부문만 보는 계정은 지원 현황 메뉴 이름만 부문에 맞춘다(C-01). 메뉴 식별자·이동·기억은 그대로다.
   const ownSummaryTrack = ownSummaryTrackOf(session);
-  const menuGroups: { title: string; menus: { item: Menu; label: string }[] }[] = [
-    {
-      title: '평가 현황',
-      menus: [
-        {
-          item: { tab: 'applicants' },
-          label: ownSummaryTrack ? `${TRACK_LABELS[ownSummaryTrack]} 지원 현황` : '전체 지원 현황',
-        },
-      ],
-    },
-    {
-      title: '서류 평가',
-      menus: tracks.map((track) => ({ item: { tab: 'my', track }, label: TRACK_LABELS[track] })),
-    },
-  ];
+  // 서류 평가 권한이 없는 계정(MASTER)은 열 메뉴가 없다.
+  const menuGroups: { title: string; menus: { item: Menu; label: string }[] }[] =
+    !hasEvaluationAccess(session)
+      ? []
+      : [
+          {
+            title: '평가 현황',
+            menus: [
+              {
+                item: { tab: 'applicants' },
+                label: ownSummaryTrack
+                  ? `${TRACK_LABELS[ownSummaryTrack]} 지원 현황`
+                  : '전체 지원 현황',
+              },
+            ],
+          },
+          {
+            title: '서류 평가',
+            menus: tracks.map((track) => ({
+              item: { tab: 'my', track },
+              label: TRACK_LABELS[track],
+            })),
+          },
+        ];
 
   const myTrackImage = trackImageOf(session.track);
   // 사이드바 메뉴. 붙어 있는 사이드바와 접었을 때 띄우는 사이드바가 함께 쓴다.
@@ -525,7 +535,12 @@ export default function App() {
           </div>
         </header>
         <main className="flex-1 overflow-y-auto px-8 py-7">
-          {hasUnknownTrack ? (
+          {!hasEvaluationAccess(session) ? (
+            // 서류 평가 권한이 없는 계정(MASTER)은 403이 날 요청을 보내지 않고 목록 403과 같은 문구만 보인다.
+            <p role="alert" className="text-sm text-slate-700">
+              볼 수 있는 권한이 없습니다.
+            </p>
+          ) : hasUnknownTrack ? (
             // 부문을 모르는 계정은 메뉴가 비어 빈 화면이 되므로 이유를 본문에 알린다(V-08). 알려진 부문·ALL은 그대로다.
             <p role="alert" className="text-sm text-slate-700">
               {UNKNOWN_TRACK_MESSAGE}

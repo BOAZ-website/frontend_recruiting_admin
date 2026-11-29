@@ -123,11 +123,19 @@ export function isAllTrackViewer(account: Pick<AuthSession, 'role' | 'teamName'>
 }
 
 /**
- * 전체 지원 현황에서 전 부문 지원서(임시저장 포함)를 보는 계정인지. 차기대표진과 서비스운영팀장(MASTER)이다.
- * 서비스운영팀 팀원(TEAM)은 일반 운영진처럼 본인 부문의 제출 완료만 본다. 평가 메뉴·최종 평가 권한은 isAllTrackViewer를 따른다.
+ * 서류 평가 화면(지원 현황·서류 평가)을 쓸 수 있는 계정인지. 백엔드 dev는 서비스운영팀장(MASTER)에게 서류 평가 권한을 주지 않아
+ * 지원자·평가 API가 403이므로 화면을 열지 않는다.
+ */
+export function hasEvaluationAccess(account: Pick<AuthSession, 'role'>): boolean {
+  return account.role !== 'MASTER';
+}
+
+/**
+ * 전체 지원 현황에서 전 부문 지원서(임시저장 포함)를 보는 계정인지. 백엔드와 같이 차기대표진만이다.
+ * 서비스운영팀 팀원(TEAM)은 일반 운영진처럼 본인 부문의 제출 완료만 본다.
  */
 export function canViewAllApplicants(account: Pick<AuthSession, 'role' | 'teamName'>): boolean {
-  return isAllTrackViewer(account) || account.role === 'MASTER';
+  return isAllTrackViewer(account);
 }
 
 /**
@@ -147,18 +155,19 @@ export function canWriteFinalDecisionOf(
 export function visibleTracksOf(
   account: Pick<AuthSession, 'role' | 'teamName' | 'track'>,
 ): TrackType[] {
+  if (!hasEvaluationAccess(account)) return [];
   if (isAllTrackViewer(account) || account.track === 'ALL') return [...TRACK_ORDER];
   return TRACK_ORDER.filter((track) => track === account.track);
 }
 
 /**
  * 지원 현황 요약 3칸과 사이드바 부문 이름에 쓰는 본인 부문(C-01). 화면 표시만 가르고 조회·평가 권한은 바꾸지 않는다.
- * 전 부문 계정(차기대표진·MASTER)과 부문이 ALL·비었거나 모르는 계정은 null이라 기존 6칸·전체 지원 현황을 그대로 쓴다.
+ * 전 부문 계정(차기대표진), 서류 평가 권한이 없는 MASTER, 부문이 ALL·비었거나 모르는 계정은 null이라 기존 6칸·전체 지원 현황을 그대로 쓴다.
  */
 export function ownSummaryTrackOf(
   account: Pick<AuthSession, 'role' | 'teamName' | 'track'>,
 ): TrackType | null {
-  if (canViewAllApplicants(account)) return null;
+  if (canViewAllApplicants(account) || !hasEvaluationAccess(account)) return null;
   return TRACK_ORDER.find((track) => track === account.track) ?? null;
 }
 
