@@ -1,3 +1,4 @@
+import { isAnswerEmpty } from '../model/applicantList';
 import type { ApplicantAnswerDto, TableLayout } from '../model/types';
 
 interface ApplicantAnswerListProps {
@@ -12,7 +13,9 @@ type TableAnswer = Record<string, string | string[] | null>;
  */
 function tableCellText(value: string | string[] | null): string {
   if (Array.isArray(value)) return value.length ? value.join('\n') : '-';
-  return value ?? '-';
+  if (value === null || value === undefined) return '-';
+  // 서버가 저장한 JSON 그대로라 모르는 모양(객체·숫자)일 수 있다. 그대로 넘기면 React가 그리지 못해 글자로 바꾼다.
+  return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
 const isChosen = (value: string | string[] | null | undefined, column: string): boolean =>
@@ -70,11 +73,21 @@ export function ApplicantAnswerList({ answers }: ApplicantAnswerListProps) {
     <>
       {answers.map((answer) => (
         <section className="review-question" key={answer.question_id}>
-          <div className="review-question-title">
+          {/* 답이 빈 문항은 제목을 남기고 옆에 '미작성'만 둔다. 답변 자리는 그리지 않아 빈 높이가 생기지 않는다(V-13). */}
+          <div
+            className={`review-question-title ${isAnswerEmpty(answer.answer) ? 'is-empty' : ''}`}
+          >
             {answer.label && <span>{answer.label}</span>}
-            <h2>{answer.content}</h2>
+            <h2>
+              {answer.content}
+              {isAnswerEmpty(answer.answer) && (
+                <span className="review-answer-unwritten">미작성</span>
+              )}
+            </h2>
           </div>
-          {answer.type === 'TABLE' && answer.answer && typeof answer.answer === 'object' ? (
+          {isAnswerEmpty(answer.answer) ? null : answer.type === 'TABLE' &&
+            answer.answer &&
+            typeof answer.answer === 'object' ? (
             answer.table_layout ? (
               <AnswerGrid layout={answer.table_layout} answer={answer.answer} />
             ) : (
