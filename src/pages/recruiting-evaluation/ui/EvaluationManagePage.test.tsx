@@ -196,7 +196,7 @@ describe('입력 길이와 저장 실패', () => {
 
     const toast = await waitFor(() => getBySelector(document, '[role="alert"].fixed'));
     expect(toast.textContent).toBe('평가를 저장하지 못했습니다.');
-    expect(toast.className).toContain('bg-slate-800');
+    expect(toast.className).toContain('bg-rose-700');
     expect(alert).not.toHaveBeenCalled();
     expect(memoField().value).toBe('실패할 메모');
   });

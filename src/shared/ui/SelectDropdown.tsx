@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 
 import { isScrolledOut } from '@/shared/lib/isScrolledOut';
 
@@ -167,16 +167,24 @@ export function SelectDropdown<T extends string>({
                 id={keyboard.optionId(index)}
                 role="option"
                 aria-selected={option.value === value}
+                data-active={index === keyboard.activeIndex}
                 onMouseDown={(event) => event.preventDefault()}
                 onMouseEnter={() => keyboard.setActiveIndex(index)}
                 onClick={() => select(option.value)}
-                className={`flex w-full items-center border-b border-slate-100 px-4 py-2.5 text-left text-[14px] whitespace-nowrap transition-colors duration-150 last:border-b-0 cursor-pointer ${
-                  option.value === value
-                    ? 'bg-slate-100 font-semibold text-slate-950'
-                    : 'text-slate-700'
-                } ${index === keyboard.activeIndex && option.value !== value ? 'bg-slate-50' : ''}`}
+                className={`flex w-full items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5 text-left text-[14px] whitespace-nowrap transition-colors duration-150 last:border-b-0 cursor-pointer ${
+                  index === keyboard.activeIndex
+                    ? 'bg-slate-200'
+                    : option.value === value
+                      ? 'bg-slate-100'
+                      : ''
+                } ${option.value === value ? 'font-semibold text-slate-950' : 'text-slate-700'}`}
               >
                 {option.label}
+                <Check
+                  size={14}
+                  aria-hidden="true"
+                  className={option.value === value ? '' : 'invisible'}
+                />
               </div>
             ))}
           </div>,

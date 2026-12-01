@@ -5,7 +5,11 @@
   color: #303236;
   font-size: 14px;
 }
-.evaluation-page [class*='text-'],
+/* 오류 글자(붉은 계열 클래스, .review-field-error)는 빼서 붉은 색이 보이게 한다. :where로 감싸 선택자 우선순위는 그대로 둔다. */
+.evaluation-page
+  [class*='text-']:not(
+    :where([class*='text-red-'], [class*='text-rose-'], .review-field-error, [data-error])
+  ),
 .evaluation-page [style*='color:'] {
   color: #4b4d52 !important;
 }
@@ -43,6 +47,11 @@
   border-radius: 8px;
   font-size: 13px;
 }
+/* 입력칸 포커스는 2px 윤곽선으로 보인다(흰 바탕 대비 3:1 이상). outline-none 유틸리티를 이기려고 !important를 쓴다. */
+.evaluation-page :is(input, select, textarea):focus-visible {
+  outline: 2px solid #475569 !important;
+  outline-offset: 1px;
+}
 .evaluation-page input[type='range'] {
   accent-color: #777;
   border: 0;
@@ -62,6 +71,11 @@
   border-bottom: 1px solid #f1f5f9 !important;
   background: #f1f5f9 !important;
   color: #020617 !important;
+}
+/* 가리킨(키보드·호버) 항목은 흰 바탕과 구분되는 배경과 안쪽 윤곽선으로 보인다. 선택 항목은 굵은 글씨와 체크 표시로 구분한다. */
+.evaluation-page [role='option'][data-active='true'] {
+  background: #e2e8f0 !important;
+  box-shadow: inset 0 0 0 2px #64748b !important;
 }
 /* 필터 드롭다운 목록은 화면 밖(document.body)에 뜨는 SelectDropdown 목록과 같은 모양으로 둔다(그림자·각진 선택지). */
 .evaluation-page [role='listbox'] {
@@ -300,7 +314,7 @@
   margin-top: 12px;
 }
 .review-record dt {
-  color: #85878c;
+  color: #73757b;
   font-size: 12px;
   padding-top: 1px;
 }
@@ -352,7 +366,7 @@
   overflow-wrap: anywhere;
 }
 .review-meta dt {
-  color: #85878c;
+  color: #73757b;
   font-size: 12px;
   margin-bottom: 3px;
 }
@@ -369,7 +383,7 @@
 .review-question-title > span {
   display: block;
   margin-bottom: 4px;
-  color: #96989d;
+  color: #73757b;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -381,7 +395,7 @@
 /* 답이 빈 문항(V-13) 제목 옆의 작은 회색 표시. */
 .review-answer-unwritten {
   margin-left: 8px;
-  color: #96989d;
+  color: #73757b;
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
