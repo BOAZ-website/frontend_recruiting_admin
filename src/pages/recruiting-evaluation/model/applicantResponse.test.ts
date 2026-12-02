@@ -14,6 +14,20 @@ const evaluation = {
   my_decision: null,
 };
 
+describe('빠진 지원서 id 범위', () => {
+  const bad = (id: number, track: string) =>
+    ({ ...summaryOf(id), status: 'WITHDRAWN', track }) as never;
+
+  it('볼 수 있는 부문이 정해지면 다른 부문 건은 알리지 않고, 부문을 모르는 건은 알린다', () => {
+    const result = checkApplicantResponses(
+      [bad(1, 'ENGINEERING'), bad(2, 'ANALYSIS'), bad(3, 'UNKNOWN')],
+      [],
+      ['ENGINEERING'],
+    );
+    expect(result.skippedIds).toEqual([1, 3]);
+  });
+});
+
 describe('지원자 목록 응답 검증', () => {
   const check = (summaries: unknown, evaluations: unknown) =>
     checkApplicantResponses(summaries as never[], evaluations as never[]);

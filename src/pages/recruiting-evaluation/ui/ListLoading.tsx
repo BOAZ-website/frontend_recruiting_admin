@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 
 import { ApiError } from '@/shared/api/client';
@@ -7,9 +7,11 @@ import { InvalidResponseError } from '../model/applicantResponse';
 
 // 목록을 읽지 못했을 때 다시 읽기까지 기다리는 시간.
 const RETRY_DELAY_MS = 3_000;
+// 이만큼 연속으로 실패하면 스피너로 계속 기다리게 두지 않고 실패 안내와 다시 시도 버튼을 보인다.
+const MAX_AUTO_RETRY_FAILURES = 3;
 
 interface ListLoadingProps {
-  /** 마지막 읽기의 오류. 다시 시도해도 안 되는 403·404는 안내를 보이고 멈추며, 나머지는 잠시 뒤 저절로 다시 읽는다. */
+  /** 마지막 읽기의 오류. 다시 시도해도 안 되는 403·404는 안내를 보이고 멈추며, 나머지는 잠시 뒤 저절로 다시 읽다가 연속 3번 실패하면 멈춘다. */
   error: Error | null;
   /** 지금 읽는 중인지. 읽는 동안에는 오류가 있어도 로딩 표시를 둔다. */
   isLoading: boolean;
@@ -84,7 +86,17 @@ export function ListLoading({
   minHeightClassName = 'min-h-[50vh]',
 }: ListLoadingProps) {
   const hasError = error !== null && !isLoading;
-  const permanentMessage = hasError ? permanentErrorMessageOf(error) : null;
+  // 연속 실패 횟수. 새 오류가 올 때마다 하나 늘고, 읽기에 성공하거나(오류가 사라짐) 다시 시도를 누르면 0으로 돌아간다.
+  const [failures, setFailures] = useState({ error: null as Error | null, count: 0 });
+  if (hasError && failures.error !== error) {
+    setFailures({ error, count: failures.count + 1 });
+  } else if (error === null && failures.count > 0) {
+    setFailures({ error: null, count: 0 });
+  }
+  const exhausted = failures.count >= MAX_AUTO_RETRY_FAILURES;
+  const permanentMessage = hasError
+    ? (permanentErrorMessageOf(error) ?? (exhausted ? '목록을 불러오지 못했습니다.' : null))
+    : null;
 
   useEffect(() => {
     if (!hasError || permanentMessage) return;
@@ -99,7 +111,14 @@ export function ListLoading({
         className={`flex ${minHeightClassName} flex-col items-center justify-center gap-3 text-sm`}
       >
         <p>{permanentMessage}</p>
-        <button type="button" onClick={onRetry} className="px-4">
+        <button
+          type="button"
+          onClick={() => {
+            setFailures({ error, count: 0 });
+            onRetry();
+          }}
+          className="px-4"
+        >
           다시 시도
         </button>
       </div>

@@ -59,7 +59,7 @@ function isEvaluation(value: Record<string, unknown>): boolean {
 export interface CheckedApplicantResponses<S, E> {
   summaries: S[];
   evaluations: E[];
-  /** 값이 이상해 뺀 지원서 id. 비어 있지 않으면 화면이 id를 적어 알린다(서비스운영팀이 찾을 수 있게). */
+  /** 값이 이상해 뺀 지원서 id(visibleTracks를 주면 그 부문과 부문을 알 수 없는 건만). 비어 있지 않으면 화면이 id를 적어 알린다(서비스운영팀이 찾을 수 있게). */
   skippedIds: number[];
 }
 
@@ -70,6 +70,7 @@ export interface CheckedApplicantResponses<S, E> {
 export function checkApplicantResponses<S, E>(
   summaries: S[],
   evaluations: E[],
+  visibleTracks?: readonly string[],
 ): CheckedApplicantResponses<S, E> {
   // 타입은 서버 계약일 뿐이라 실제 값은 모르는 것으로 보고 검사한다.
   const rawSummaries: unknown = summaries;
@@ -85,6 +86,15 @@ export function checkApplicantResponses<S, E>(
     summaries: keptSummaries as S[],
     evaluations: rawEvaluations.filter(keep) as E[],
     // id는 위 구조 검사로 숫자임이 확인된 값이라 그대로 보여도 된다.
-    skippedIds: rawSummaries.filter((item) => !keep(item)).map((item) => item.id as number),
+    // 볼 수 있는 부문이 정해졌으면 다른 부문 건은 알리지 않는다. 부문을 알 수 없는 건(모르는 값·비어 있음)은 알린다.
+    skippedIds: rawSummaries
+      .filter(
+        (item) =>
+          !keep(item) &&
+          (!visibleTracks ||
+            !TRACKS.includes(item.track) ||
+            visibleTracks.includes(item.track as string)),
+      )
+      .map((item) => item.id as number),
   };
 }

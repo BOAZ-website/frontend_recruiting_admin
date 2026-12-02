@@ -16,6 +16,7 @@ import {
 } from '@/test/dom';
 
 import { EvaluationManagePage } from './EvaluationManagePage';
+import { SkippedApplicantsNotice } from './SkippedApplicantsNotice';
 
 vi.mock('@/entities/recruitment/api/recruitmentApi', () => import('@/test/fakeRecruitmentApi'));
 
@@ -386,5 +387,71 @@ describe('잘못된 목록 응답', () => {
       ),
     ).toBeTruthy();
     expect(document.querySelector('tr[aria-label="지원자1 평가 열기"]')).toBeNull();
+  });
+});
+
+describe('평가 중 목록에서 빠진 지원서', () => {
+  it('이전·다음 이동이 빠진 지원서를 건너뛰고 상세 화면에도 빠진 지원서 안내를 보인다', async () => {
+    // 새로고침으로 되살린 평가 화면의 순서(3, 2, 1)에 있는 2번 지원서가 다시 읽은 목록에서는 빠져 있다.
+    fake.summaries = [
+      fake.summaries[0],
+      { ...fake.summaries[1], status: 'WITHDRAWN' as never },
+      fake.summaries[2],
+    ];
+    sessionStorage.setItem(
+      'boaz_recruit_detail',
+      JSON.stringify({
+        recruitmentId: 3,
+        applicantId: 1,
+        tab: 'review',
+        queue: [3, 2, 1],
+        adminId: ME,
+      }),
+    );
+    await renderList();
+    const position = () => getBySelector(document, '.review-toolbar span').textContent?.trim();
+    await waitFor(() => expect(position()).toBe('2 / 2'));
+    expect(
+      [...document.querySelectorAll('[role="alert"]')].some((el) =>
+        el.textContent?.startsWith('지원서 1건(id 2)'),
+      ),
+    ).toBe(true);
+
+    await keyDown(document.body, 'ArrowLeft');
+    await waitFor(() => expect(position()).toBe('1 / 2'));
+  });
+
+  it('다시 읽기가 실패하면 앞 조회의 빠진 지원서 안내를 지운다', async () => {
+    fake.summaries = [
+      { ...fake.summaries[0], status: 'WITHDRAWN' as never },
+      ...fake.summaries.slice(1),
+    ];
+    fake.finalDecisionError = new Error('PATCH 실패');
+    await renderList({ ...account, role: 'SUPER', teamName: '대표진' });
+    const button = await waitFor(() =>
+      getBySelector(document, 'button[aria-label="지원자2 최종 평가"]'),
+    );
+    const skippedNotice = () =>
+      [...document.querySelectorAll('[role="alert"]')].some((el) =>
+        el.textContent?.startsWith('지원서 1건(id 1)'),
+      );
+    expect(skippedNotice()).toBe(true);
+
+    fake.listErrors = [new Error('GET 실패')];
+    await click(button);
+    await click(getByText(document, '[role="option"]', '합격'));
+    await waitFor(() => getByText(document, 'button', '다시 불러오기'));
+    expect(skippedNotice()).toBe(false);
+  });
+});
+
+describe('빠진 지원서 안내의 id 범위', () => {
+  it('id는 앞 20개만 적고 나머지는 외 N건으로 줄인다', async () => {
+    const ids = Array.from({ length: 23 }, (_, index) => index + 1);
+    await render(<SkippedApplicantsNotice ids={ids} />);
+    const text = getBySelector(document, '[role="alert"]').textContent ?? '';
+    expect(text).toContain('지원서 23건(id 1, 2,');
+    expect(text).toContain('19, 20 외 3건)');
+    expect(text).not.toContain('21,');
   });
 });

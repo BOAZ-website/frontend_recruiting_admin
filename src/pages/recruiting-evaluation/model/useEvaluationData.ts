@@ -17,6 +17,7 @@ import type {
   MyEvaluationDto,
   MyEvaluationInput,
   TableLayout,
+  TrackType,
 } from './types';
 
 /** 서류 평가 화면의 서버 데이터와 저장 함수. 화면의 선택·필터·입력 상태는 화면이 따로 가진다. */
@@ -72,18 +73,22 @@ export function mergeApplicants(
   });
 }
 
+// 저장이 이어져도 다시 읽는 횟수는 이만큼까지만 센다.
+const MAX_RELOADS_AFTER_SAVES = 3;
+
 /**
  * load()를 부르고, 읽는 사이에 저장이 끝났으면(generation이 바뀌었으면) 저장 전 값일 수 있어 다시 읽는다.
  * 저장보다 먼저 시작한 조회가 늦게 와 저장 결과를 되돌리지 않게 한다. 저장이 끝난 뒤 시작한 조회는 서버 값을 그대로 따른다.
+ * 저장이 계속 이어지면 목록이 끝없이 다시 읽히므로, 다시 읽는 횟수에 상한을 두고 넘으면 마지막 응답을 쓴다(다음 조회가 바로잡는다).
  */
 export async function loadAfterSaves<T>(
   load: () => Promise<T>,
   generation: () => number,
 ): Promise<T> {
-  for (;;) {
+  for (let reloads = 0; ; reloads += 1) {
     const before = generation();
     const value = await load();
-    if (generation() === before) return value;
+    if (generation() === before || reloads >= MAX_RELOADS_AFTER_SAVES) return value;
   }
 }
 
@@ -103,30 +108,44 @@ export async function settleBoth<A, B>(a: Promise<A>, b: Promise<B>): Promise<[A
 }
 
 /** 공고 하나의 서류 평가 데이터를 서버에서 읽고 쓴다. recruitmentId가 바뀌면 화면을 key로 새로 만든다. */
-export function useEvaluationData(recruitmentId: number, adminId: number): EvaluationDataState {
+export function useEvaluationData(
+  recruitmentId: number,
+  adminId: number,
+  visibleTracks: readonly TrackType[],
+): EvaluationDataState {
   const [applicants, setApplicants] = useState<ApplicantEvaluationDto[]>([]);
   const [skippedApplicantIds, setSkippedApplicantIds] = useState<number[]>([]);
   // 연달아 다시 읽을 때 늦게 온 옛 응답이 새 목록을 덮지 않게 마지막 요청만 반영한다.
   const fetchRequestRef = useRef(0);
   // 개인 평가·최종 평가 저장이 성공할 때마다 올린다. 그 전에 시작한 목록 조회 결과는 버리고 다시 읽는다.
   const saveGenerationRef = useRef(0);
+  // 빠진 지원서 안내는 이 계정이 볼 수 있는 부문만 센다. 배열 참조가 렌더마다 바뀌어도 fetchApplicants가 바뀌지 않게 ref로 읽는다.
+  const visibleTracksRef = useRef(visibleTracks);
+  visibleTracksRef.current = visibleTracks;
 
   const fetchApplicants = useCallback(async (): Promise<ApplicantEvaluationDto[]> => {
     const requestId = ++fetchRequestRef.current;
-    const [summaries, evaluations] = await loadAfterSaves(
-      () =>
-        settleBoth(
-          recruitmentApi.fetchApplicantSummaries(recruitmentId),
-          recruitmentApi.fetchApplicantEvaluations(recruitmentId),
-        ),
-      () => saveGenerationRef.current,
-    );
-    // 구조가 틀리면 목록 영역에 '지원자 정보를 불러오지 못했습니다.'를 보이고, 값이 이상한 지원서는 그 건만 빼고 그린다.
-    const checked = checkApplicantResponses(summaries, evaluations);
-    const merged = mergeApplicants(checked.summaries, checked.evaluations);
-    if (requestId === fetchRequestRef.current) {
-      setApplicants(merged);
-      setSkippedApplicantIds(checked.skippedIds);
+    let merged: ApplicantEvaluationDto[];
+    try {
+      const [summaries, evaluations] = await loadAfterSaves(
+        () =>
+          settleBoth(
+            recruitmentApi.fetchApplicantSummaries(recruitmentId),
+            recruitmentApi.fetchApplicantEvaluations(recruitmentId),
+          ),
+        () => saveGenerationRef.current,
+      );
+      // 구조가 틀리면 목록 영역에 '지원자 정보를 불러오지 못했습니다.'를 보이고, 값이 이상한 지원서는 그 건만 빼고 그린다.
+      const checked = checkApplicantResponses(summaries, evaluations, visibleTracksRef.current);
+      merged = mergeApplicants(checked.summaries, checked.evaluations);
+      if (requestId === fetchRequestRef.current) {
+        setApplicants(merged);
+        setSkippedApplicantIds(checked.skippedIds);
+      }
+    } catch (error) {
+      // 조회가 실패하면 이전 조회의 빠진 지원서 안내는 오래된 값이라 비운다.
+      if (requestId === fetchRequestRef.current) setSkippedApplicantIds([]);
+      throw error;
     }
     return merged;
   }, [recruitmentId]);

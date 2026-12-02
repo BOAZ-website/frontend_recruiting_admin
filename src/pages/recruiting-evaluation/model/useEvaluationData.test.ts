@@ -28,6 +28,20 @@ describe('늦은 목록 응답', () => {
   });
 });
 
+describe('저장 뒤 재조회 상한', () => {
+  it('저장이 계속 이어져도 다시 읽는 횟수는 3번까지이고 마지막 응답을 쓴다', async () => {
+    let generation = 0;
+    let calls = 0;
+    const load = async () => {
+      calls += 1;
+      generation += 1;
+      return `응답${calls}`;
+    };
+    await expect(loadAfterSaves(load, () => generation)).resolves.toBe('응답4');
+    expect(calls).toBe(4);
+  });
+});
+
 describe('목록 두 요청의 실패', () => {
   it('한쪽이 일시 오류로 먼저 실패해도 다른 쪽 403을 먼저 알린다', async () => {
     const transient = Promise.reject(new ApiError(503, 'HTTP_ERROR', ''));

@@ -205,7 +205,7 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
           </span>
           <button
             className="review-nav-button"
-            disabled={p.saving}
+            disabled={p.saving || p.total <= 1}
             onClick={() => p.onNavigate('PREV')}
             aria-label="이전 지원자"
             title="이전 지원자 (←)"
@@ -214,7 +214,7 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
           </button>
           <button
             className="review-nav-button"
-            disabled={p.saving}
+            disabled={p.saving || p.total <= 1}
             onClick={() => p.onNavigate('NEXT')}
             aria-label="다음 지원자"
             title="다음 지원자 (→)"
