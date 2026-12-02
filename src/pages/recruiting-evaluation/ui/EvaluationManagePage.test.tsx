@@ -470,7 +470,7 @@ describe('평가 중 목록에서 빠진 지원서', () => {
     await waitFor(() => expect(position()).toBe('2 / 2'));
     expect(
       [...document.querySelectorAll('[role="alert"]')].some((el) =>
-        el.textContent?.startsWith('지원서 1건(id 2)'),
+        el.textContent?.startsWith('목록에 없는 지원서 1건은 이동 대상에서 뺐습니다.'),
       ),
     ).toBe(true);
 
@@ -563,6 +563,12 @@ describe('빠진 지원서 안내의 id 범위', () => {
 
   it('상세 화면에서는 이동 대상에서 뺐다고 알린다', async () => {
     expect(await notice(1, 'detail')).toContain('이동 대상에서 뺐습니다');
+    screen.unmount();
+    // 상세에서는 id를 나열하지 않는다.
+    const detail = await notice(23, 'detail');
+    expect(detail).toContain('23건');
+    expect(detail).not.toContain('id 1');
+    expect(detail).not.toMatch(/\d, \d/);
     screen.unmount();
     expect(await notice(1)).toContain('목록에서 뺐습니다');
   });

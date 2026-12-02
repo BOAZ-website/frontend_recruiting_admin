@@ -43,6 +43,17 @@ describe('목록 불러오기 연속 실패', () => {
     expect(getByText(document, 'p', '목록을 불러오지 못했습니다.')).toBeTruthy();
   });
 
+  it('실패 화면의 다시 시도 버튼은 로그인 확인 실패 화면과 같은 모양이다', async () => {
+    screen = await render(view(new ApiError(404, 'NOT_FOUND', ''), vi.fn()));
+    const { className } = getByText(document, 'button', '다시 시도');
+    expect(className).toContain('rounded-sm border border-slate-300 bg-white px-4 py-2');
+  });
+
+  it('403이면 권한 요청 안내를 보인다', async () => {
+    screen = await render(view(new ApiError(403, 'ACCESS_DENIED', ''), vi.fn()));
+    expect(document.body.textContent).toContain('권한이 필요하면 서비스운영팀에 요청해 주세요.');
+  });
+
   it('영역에 맞는 실패 문구를 받을 수 있다', async () => {
     const onRetry = vi.fn();
     const withMessage = (key: number, error: Error, isLoading = false) => (

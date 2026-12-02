@@ -58,6 +58,7 @@ describe('App 계정별 처리', () => {
       expect(screen.container.textContent).toContain('볼 수 있는 권한이 없습니다.'),
     );
     expect(fetchRecruitments).not.toHaveBeenCalled();
+    expect(screen.container.textContent).toContain('권한이 필요하면 서비스운영팀에 요청해 주세요.');
   });
 
   it('다른 계정으로 로그인하면 앞 계정이 남긴 미저장 초안을 지운다', async () => {
