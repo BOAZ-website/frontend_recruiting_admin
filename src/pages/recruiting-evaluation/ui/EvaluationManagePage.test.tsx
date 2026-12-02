@@ -200,6 +200,20 @@ describe('입력 길이와 저장 실패', () => {
     expect(alert).not.toHaveBeenCalled();
     expect(memoField().value).toBe('실패할 메모');
   });
+
+  it('C-05: 같은 저장을 다시 시도해 성공하면 실패 알림이 성공 알림으로 바뀐다', async () => {
+    fake.saveError = new Error('500');
+    await openApplicant(1);
+    await typeInto(memoField(), '다시 저장할 메모');
+    await click(getByText(document, 'button', '저장하기'));
+    await waitFor(() => getBySelector(document, '[role="alert"].fixed'));
+
+    fake.saveError = null;
+    await click(getByText(document, 'button', '저장하기'));
+    const toast = await waitFor(() => getBySelector(document, '[role="status"].fixed'));
+    expect(toast.textContent).toBe('평가가 저장되었습니다.');
+    expect(document.querySelector('[role="alert"].fixed')).toBeNull();
+  });
 });
 
 describe('C-03 최종 평가 저장 실패 후 재조회 실패', () => {

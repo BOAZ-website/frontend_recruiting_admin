@@ -173,7 +173,7 @@ export function SelectDropdown<T extends string>({
                 onClick={() => select(option.value)}
                 className={`flex w-full items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5 text-left text-[14px] whitespace-nowrap transition-colors duration-150 last:border-b-0 cursor-pointer ${
                   index === keyboard.activeIndex
-                    ? 'bg-slate-200'
+                    ? 'bg-slate-200 outline-2 -outline-offset-2 outline-slate-600'
                     : option.value === value
                       ? 'bg-slate-100'
                       : ''

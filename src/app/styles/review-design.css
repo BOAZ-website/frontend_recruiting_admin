@@ -5,7 +5,7 @@
   color: #303236;
   font-size: 14px;
 }
-/* 오류 글자(붉은 계열 클래스, .review-field-error)는 빼서 붉은 색이 보이게 한다. :where로 감싸 선택자 우선순위는 그대로 둔다. */
+/* 붉은 글자 클래스는 빼서 붉은 색이 보이게 한다. 현재 평가 화면에는 해당 요소가 없으며, 앞으로 붉은 글자 클래스를 쓸 때를 대비한 것이다. :where로 감싸 선택자 우선순위는 그대로 둔다. */
 .evaluation-page
   [class*='text-']:not(
     :where([class*='text-red-'], [class*='text-rose-'], .review-field-error, [data-error])
@@ -52,6 +52,10 @@
   outline: 2px solid #475569 !important;
   outline-offset: 1px;
 }
+/* 스크롤 상자 안 textarea는 바깥으로 나가는 윤곽선이 잘리므로 안쪽으로 그린다. */
+.evaluation-page .review-scroll textarea:focus-visible {
+  outline-offset: -2px;
+}
 .evaluation-page input[type='range'] {
   accent-color: #777;
   border: 0;
@@ -72,10 +76,9 @@
   background: #f1f5f9 !important;
   color: #020617 !important;
 }
-/* 가리킨(키보드·호버) 항목은 흰 바탕과 구분되는 배경과 안쪽 윤곽선으로 보인다. 선택 항목은 굵은 글씨와 체크 표시로 구분한다. */
+/* 가리킨(키보드·호버) 항목은 흰 바탕과 구분되는 배경으로 보이고, 윤곽선은 항목의 outline 클래스가 그린다. 선택 항목은 굵은 글씨와 체크 표시로 구분한다. */
 .evaluation-page [role='option'][data-active='true'] {
   background: #e2e8f0 !important;
-  box-shadow: inset 0 0 0 2px #64748b !important;
 }
 /* 필터 드롭다운 목록은 화면 밖(document.body)에 뜨는 SelectDropdown 목록과 같은 모양으로 둔다(그림자·각진 선택지). */
 .evaluation-page [role='listbox'] {

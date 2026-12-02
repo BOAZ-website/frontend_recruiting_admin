@@ -96,4 +96,25 @@ describe.each(['select', 'filter'] as const)('%s 드롭다운 키보드(C-02, N2
     expect(value()).toBe('HOLD');
     expect(listbox()).toBeNull();
   });
+
+  it('선택한 항목에만 체크 표시가 보이고, 가리킨 항목에는 윤곽선 클래스가 붙는다(portal 목록 포함)', async () => {
+    screen = await render(<SelectInRow Dropdown={kind} />);
+    button().focus();
+    await keyDown(button(), 'ArrowDown');
+    await keyDown(button(), 'ArrowDown');
+
+    const options = [...document.querySelectorAll('[role="option"]')];
+    // 선택(미정)은 0번, 가리킨 항목은 1번(합격).
+    expect(
+      options.map((option) => option.querySelector('svg')?.classList.contains('invisible')),
+    ).toEqual([false, true, true]);
+    expect(options.map((option) => option.classList.contains('outline-slate-600'))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect(options[1]?.className).toContain('outline-2');
+    expect(options[1]?.className).toContain('-outline-offset-2');
+    if (kind === 'select') expect(screen.container.contains(options[1] ?? null)).toBe(false);
+  });
 });

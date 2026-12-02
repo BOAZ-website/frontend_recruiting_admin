@@ -9,8 +9,8 @@
  * 버튼 등에 붙은 outline-none을 이기도록 !important를 쓴다.
  */
 *:not(input, textarea, select):focus-visible {
-  outline: 2px solid #64748b !important;
-  outline-offset: 2px;
+  outline: 2px solid #475569 !important;
+  outline-offset: 1px;
 }
 /* 표 행은 바깥 테두리가 옆 행·표 상자에 가려지지 않게 안쪽에 그린다. */
 tr:focus-visible {

@@ -69,6 +69,9 @@ interface EvaluationManagePageProps {
 // 새로고침 뒤 되살릴 평가 화면. 브라우저 탭을 닫으면 사라진다(sessionStorage).
 const DETAIL_KEY = 'boaz_recruit_detail';
 
+/** 알림을 띄운 저장 종류. 실패 알림을 다른 저장의 성공 알림이 덮어쓰지 않게 구분한다. */
+type ToastSource = 'my-evaluation' | 'final-decision';
+
 interface SavedDetail {
   /** 이 화면을 보던 계정. 다른 계정으로 로그인하면 되살리지 않는다. */
   adminId: number;
@@ -158,7 +161,7 @@ export function EvaluationManagePage({
   const savingRef = useRef<Promise<boolean> | null>(null);
   // 운영진 평가 현황에서 본인 행 편집을 시작하기 직전의 초안. 행 편집을 취소하면 저장값이 아니라 이 값으로 돌린다(R-01).
   const rowEditBaseRef = useRef<MyEvaluationDraft | null>(null);
-  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [toast, setToast] = useState<(ToastMessage & { source: ToastSource }) | null>(null);
   const isDraftDirty = selectedApplicant !== null && isDraftChanged(draft, savedDraft);
   const draftErrors = showDraftErrors ? validateMyEvaluation(draft) : {};
   // 내 평가(REC-ADMIN-16)를 읽는 중인지와 실패 오류. 늦게 온 옛 응답은 openRequestRef로 버린다.
@@ -247,8 +250,14 @@ export function EvaluationManagePage({
     return () => window.removeEventListener('beforeunload', warn);
   }, [isDraftDirty]);
 
-  const showToast = (message: string, tone: ToastMessage['tone']) =>
-    setToast({ id: Date.now(), message, tone });
+  // 실패 알림은 직접 닫을 때까지 남긴다. 다른 저장(내 평가·최종 판정)의 성공 알림이 덮어쓰면 실패를 놓치므로 그때는 성공 알림을 띄우지 않는다.
+  // 같은 저장을 다시 시도해 성공하면 실패가 풀린 것이므로 성공 알림으로 바꾼다.
+  const showToast = (message: string, tone: ToastMessage['tone'], source: ToastSource) =>
+    setToast((prev) =>
+      tone === 'success' && prev?.tone === 'error' && prev.source !== source
+        ? prev
+        : { id: Date.now(), message, tone, source },
+    );
 
   // 평가 화면을 열고 내 평가(REC-ADMIN-16)를 읽어 폼을 채운다. 없으면(null) 빈 폼으로 둔다.
   async function handleOpenModal(
@@ -463,7 +472,8 @@ export function EvaluationManagePage({
       // 목록 데이터는 Hook이 이미 고쳤다. 화면을 떠났으면 상세는 다시 열지 않는다.
       // 저장 완료 알림은 같은 지원자를 보고 있거나 목록으로 돌아갔을 때만 띄운다(다른 지원자 화면에서는 헷갈린다).
       const isSameDetail = requestId === openRequestRef.current;
-      if (isSameDetail || !isDetailOpenRef.current) showToast('평가가 저장되었습니다.', 'success');
+      if (isSameDetail || !isDetailOpenRef.current)
+        showToast('평가가 저장되었습니다.', 'success', 'my-evaluation');
       setStatusRefreshKey((key) => key + 1);
       if (!isSameDetail) return false;
       setSelectedApplicant(updatedApplicant);
@@ -477,7 +487,7 @@ export function EvaluationManagePage({
     } catch (error) {
       // 서버 저장 실패는 토스트로 알린다(C-05). 입력은 그대로 두고 같은 저장 버튼으로 다시 시도한다.
       const notice = saveFailureNoticeOf(error, applicant.status);
-      showToast(notice.message, 'error');
+      showToast(notice.message, 'error', 'my-evaluation');
       if (notice.leave && requestId === openRequestRef.current) setSelectedApplicant(null);
       return false;
     } finally {
@@ -493,11 +503,11 @@ export function EvaluationManagePage({
   ): Promise<boolean> {
     try {
       await updateFinalDecision(applicant.id, decision);
-      showToast(FINAL_DECISION_SAVED_MESSAGE, 'success');
+      showToast(FINAL_DECISION_SAVED_MESSAGE, 'success', 'final-decision');
       return true;
     } catch (error) {
       const notice = finalDecisionFailureNoticeOf(error, applicant.status);
-      showToast(notice.message, 'error');
+      showToast(notice.message, 'error', 'final-decision');
       return false;
     }
   }
