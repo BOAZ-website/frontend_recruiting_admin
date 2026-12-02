@@ -116,31 +116,32 @@ const isTemporaryFailure = (error: unknown) =>
   error instanceof ApiError &&
   (error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500);
 
-/**
- * 연결 끊김이 브라우저 fetch의 TypeError로 드러난 것인지. 브라우저마다 문구가 다르다(Chrome 'Failed to fetch'·'network error',
- * Safari 'Load failed', Firefox 'NetworkError ...'). 코드 오류로 난 TypeError(undefined 읽기 등)는 일시 장애로 보지 않는다.
- */
-const isNetworkTypeError = (error: unknown) =>
-  error instanceof TypeError &&
-  /fetch|load failed|network|terminated|body stream/i.test(error.message);
-
 // 로그아웃 요청이 실패했을 때 남기는 표시. 다음 시작 때 서버 로그인(쿠키)을 다시 끊는다. 탭을 닫아도 남도록 localStorage에 둔다.
+// 값은 로그아웃하던 계정 id다(읽지 못하면 UNKNOWN_OWNER). 다른 탭에서 새로 로그인한 다른 계정의 세션을 끊지 않으려고 비교한다.
 const LOGOUT_PENDING_KEY = 'boaz_recruit_logout_pending';
+const UNKNOWN_OWNER = 'unknown';
 
 function setLogoutPending(isPending: boolean) {
   try {
-    if (isPending) localStorage.setItem(LOGOUT_PENDING_KEY, '1');
-    else localStorage.removeItem(LOGOUT_PENDING_KEY);
+    if (isPending) {
+      const token = getAccessToken();
+      const adminId = token ? adminIdOfToken(token) : null;
+      localStorage.setItem(LOGOUT_PENDING_KEY, adminId === null ? UNKNOWN_OWNER : String(adminId));
+    } else {
+      localStorage.removeItem(LOGOUT_PENDING_KEY);
+    }
   } catch {
     // 저장소를 쓸 수 없으면 표시를 남기지 못할 뿐이다.
   }
 }
 
-function isLogoutPending(): boolean {
+/** 표시가 없으면 null, 있으면 표시에 적힌 계정 id(모르면 NaN). */
+function logoutPendingOwner(): number | null {
   try {
-    return localStorage.getItem(LOGOUT_PENDING_KEY) !== null;
+    const value = localStorage.getItem(LOGOUT_PENDING_KEY);
+    return value === null ? null : Number(value);
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -153,13 +154,22 @@ export async function restoreSession(): Promise<RestoreResult> {
     setLogoutPending(false);
     return { status: 'signedOut' };
   }
-  // 지난 로그아웃이 서버에 닿지 않았으면 되살리지 않고 로그아웃을 다시 시도한다. 또 실패하면 표시를 남긴 채 다시 시도 안내를 보인다.
-  if (isLogoutPending()) {
-    try {
-      await logout();
+  // 지난 로그아웃이 서버에 닿지 않았으면 되살리지 않고 로그아웃을 다시 시도한다.
+  // 다시 실패해도 로그인 화면으로 보내고(토큰은 비운다) 표시는 남긴다. 새로 로그인하면 login()이 지운다.
+  const pendingOwner = logoutPendingOwner();
+  if (pendingOwner !== null) {
+    const token = getAccessToken();
+    const adminId = token ? adminIdOfToken(token) : null;
+    if (Number.isInteger(pendingOwner) && adminId !== null && adminId !== pendingOwner) {
+      // 표시를 남긴 계정이 아니라 다른 탭에서 새로 로그인한 계정이므로 끊지 않고 평소대로 되살린다.
+      setLogoutPending(false);
+    } else {
+      try {
+        await logout();
+      } catch {
+        setAccessToken(null);
+      }
       return { status: 'signedOut' };
-    } catch {
-      return { status: 'failed' };
     }
   }
   try {
@@ -169,10 +179,8 @@ export async function restoreSession(): Promise<RestoreResult> {
     if (error instanceof ApiError && error.code === 'INVALID_ACCOUNT')
       return { status: 'invalidAccount' };
     // 일시 장애(연결 끊김·시간 초과·서버 오류)만 '다시 시도'를 보인다. 서버가 거절한 4xx와 코드 오류 등 그 밖의 오류는
-    // 로그아웃으로 본다. 응답 본문을 읽다 연결이 끊긴 TypeError는 연결 끊김으로 본다.
-    return isTemporaryFailure(error) || isNetworkTypeError(error)
-      ? { status: 'failed' }
-      : { status: 'signedOut' };
+    // 로그아웃으로 본다. 응답 본문을 읽다 연결이 끊긴 경우는 client가 NETWORK_ERROR로 바꿔 던지므로 TypeError는 코드 오류다.
+    return isTemporaryFailure(error) ? { status: 'failed' } : { status: 'signedOut' };
   }
 }
 

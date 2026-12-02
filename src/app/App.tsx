@@ -257,11 +257,14 @@ export default function App() {
     // 토큰 재발급까지 거절되면(로그인이 정말 끝남) 로그인 화면으로 돌아간다.
     // 같은 계정으로 다시 로그인하면 이어서 쓸 수 있게 미저장 초안과 보던 화면은 남긴다(계정 id로 구분한다).
     setSessionExpiredHandler(() => {
-      const hasKeptDraft = keepDraftForRelogin();
+      const kept = keepDraftForRelogin();
+      const expiredMessage = '로그인이 만료되었습니다. 다시 로그인해 주세요.';
       window.alert(
-        hasKeptDraft
-          ? '로그인이 만료되었습니다. 다시 로그인해 주세요.\n저장하지 않은 평가는 30분 동안 이 탭에 남아 같은 계정으로 다시 로그인하면 이어서 쓸 수 있습니다. 공용 PC라면 탭을 닫아 주세요.'
-          : '로그인이 만료되었습니다. 다시 로그인해 주세요.',
+        kept === 'kept'
+          ? `${expiredMessage}\n저장하지 않은 평가는 30분 동안 이 탭에 남아 같은 계정으로 다시 로그인하면 이어서 쓸 수 있습니다. 공용 PC라면 탭을 닫아 주세요.`
+          : kept === 'failed'
+            ? `${expiredMessage}\n저장하지 않은 평가는 이 탭에 남기지 못했습니다. 다시 로그인한 뒤 새로 입력해 주세요.`
+            : expiredMessage,
       );
       setSession(null);
     });
@@ -321,7 +324,11 @@ export default function App() {
           forgetRecoveredDrafts();
           setSession(null);
         })
-        .catch(() => window.alert('로그아웃하지 못했습니다. 잠시 후 다시 시도해 주세요.'));
+        .catch(() =>
+          window.alert(
+            '로그아웃하지 못했습니다. 잠시 후 다시 시도해 주세요.\n이 상태로 새로고침하거나 새 탭을 열면 로그아웃을 다시 시도하므로, 저장하지 않은 평가가 있으면 먼저 저장해 주세요.',
+          ),
+        );
     };
     if (confirmLeave(go)) go();
   };

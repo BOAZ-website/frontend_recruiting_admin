@@ -106,16 +106,19 @@ export function registerDraftSnapshot(provider: () => DraftSnapshot | null): () 
   };
 }
 
-/** 세션이 끝날 때 부른다. 열린 화면에 미저장 초안이 있어 저장소에 남겼으면 true를 돌려준다(화면이 공용 PC 안내를 붙인다). 쓰지 못했으면 false다. */
-export function keepDraftForRelogin(now = Date.now()): boolean {
+/**
+ * 세션이 끝날 때 부른다. 열린 화면에 미저장 초안이 있어 저장소에 남겼으면 'kept'(화면이 공용 PC 안내를 붙인다),
+ * 남기지 못했으면 'failed', 남길 초안이 없으면 'none'을 돌려준다.
+ */
+export function keepDraftForRelogin(now = Date.now()): 'kept' | 'failed' | 'none' {
   const snapshot = snapshotOf?.();
-  if (!snapshot) return false;
+  if (!snapshot) return 'none';
   const isKept = writeAll({
     ...readAll(now),
     [keyOf(snapshot)]: { draft: snapshot.draft, savedAt: now },
   });
   purgeExpiredDrafts(now);
-  return isKept;
+  return isKept ? 'kept' : 'failed';
 }
 
 /** 같은 계정·공고·지원서의 남긴 초안을 꺼낸다(꺼내면 지운다). 없으면 null. */
