@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 
 import { SelectDropdown } from '@/shared/ui/SelectDropdown';
 
@@ -177,6 +177,26 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
   // 개인 평가·운영진 평가 현황 제목의 이름을 누르면 인적사항을 창으로 띄운다(답변은 빼고).
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
+  // 저장 중에는 입력이 잠겨 포커스가 body로 빠진다. 저장 직전 포커스가 폼 안에 있었고 끝난 뒤에도 body에 있으면 폼으로 되돌린다.
+  const formRef = useRef<HTMLFormElement>(null);
+  const hadFocusInFormRef = useRef(false);
+  const wasSavingRef = useRef(false);
+  useEffect(() => {
+    const justFinished = wasSavingRef.current && !p.saving;
+    wasSavingRef.current = p.saving;
+    if (!justFinished || !hadFocusInFormRef.current) return;
+    hadFocusInFormRef.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body) return; // 사용자가 그사이 다른 곳으로 옮겼으면 건드리지 않는다.
+    const form = formRef.current;
+    const target =
+      form?.querySelector<HTMLElement>('button[type="submit"]:not(:disabled)') ??
+      form?.querySelector<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)',
+      );
+    target?.focus();
+  }, [p.saving]);
+
   // 내 평가를 읽는 중·실패했거나 저장 중이면 입력을 잠근다(저장 중 값이 바뀌어 다른 값이 저장되지 않게).
   const isFormLocked = p.isMyEvaluationLoading || p.myEvaluationError !== null || p.saving;
   return (
@@ -276,14 +296,22 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
         <aside className="review-aside">
           {/* 위 탭이 '개인 평가'라 카드 안 제목은 두지 않는다. */}
           <form
+            ref={formRef}
             className="review-panel review-scroll-panel"
             aria-label="개인 평가"
+            aria-busy={p.saving}
             onSubmit={(e) => {
               e.preventDefault();
+              hadFocusInFormRef.current =
+                formRef.current?.contains(document.activeElement) ?? false;
               p.onSave();
             }}
           >
-            <div className="review-scroll" tabIndex={0} aria-label="개인 평가 입력">
+            <div
+              className={`review-scroll ${p.saving ? 'opacity-60' : ''}`}
+              tabIndex={0}
+              aria-label="개인 평가 입력"
+            >
               {/* 읽는 동안은 입력이 잠겨 흐려진다. 안내 줄을 끼워 넣으면 입력칸이 밀려 화면이 튀어 화면 읽기 프로그램에만 알린다. */}
               {p.isMyEvaluationLoading && (
                 <p role="status" className="sr-only">
@@ -373,7 +401,18 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
               type="submit"
               disabled={!p.isDirty || p.saving || isFormLocked}
             >
-              {p.saving ? '저장 중…' : '저장하기'}
+              {p.saving ? (
+                <span className="inline-flex items-center justify-center gap-1.5">
+                  <Loader2
+                    size={14}
+                    aria-hidden="true"
+                    className="animate-spin motion-reduce:animate-none"
+                  />
+                  저장 중…
+                </span>
+              ) : (
+                '저장하기'
+              )}
             </button>
           </form>
         </aside>

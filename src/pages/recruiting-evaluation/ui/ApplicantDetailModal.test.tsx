@@ -1,0 +1,51 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { click, getBySelector, keyDown, render, type Rendered } from '@/test/dom';
+
+import type { ApplicantEvaluationDto } from '../model/types';
+import { ApplicantDetailModal } from './ApplicantDetailModal';
+
+let screen: Rendered;
+afterEach(() => screen?.unmount());
+
+function Harness({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <>
+      <button type="button" id="opener">
+        열기
+      </button>
+      {open && (
+        <ApplicantDetailModal
+          applicant={{ id: 7, name: '홍길동' } as ApplicantEvaluationDto}
+          fetchAnswers={() => Promise.resolve([])}
+          onClose={onClose}
+          onMissing={() => {}}
+          withAnswers={false}
+        />
+      )}
+    </>
+  );
+}
+
+describe('지원서 상세 창 포커스', () => {
+  it('열면 제목으로 포커스가 가고, 닫으면 연 버튼으로 돌아간다', async () => {
+    screen = await render(<Harness open={false} onClose={() => {}} />);
+    const opener = getBySelector<HTMLButtonElement>(document, '#opener');
+    opener.focus();
+
+    await screen.rerender(<Harness open onClose={() => {}} />);
+    expect(document.activeElement).toBe(getBySelector(document, '#applicant-detail-7'));
+
+    await screen.rerender(<Harness open={false} onClose={() => {}} />);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('Escape·닫기 버튼 동작은 그대로다', async () => {
+    let closed = 0;
+    screen = await render(<Harness open onClose={() => (closed += 1)} />);
+    await keyDown(document.body, 'Escape');
+    await click(getBySelector(document, 'button[aria-label="지원서 상세 닫기"]'));
+    expect(closed).toBe(2);
+  });
+});

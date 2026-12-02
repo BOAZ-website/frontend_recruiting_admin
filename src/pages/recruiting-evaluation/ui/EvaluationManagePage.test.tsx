@@ -156,6 +156,54 @@ describe('운영진 평가 현황 본인 행 편집', () => {
   });
 });
 
+describe('저장 중 표시와 포커스', () => {
+  async function startSaving() {
+    let release = () => {};
+    fake.saveGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await openApplicant(1);
+    await typeInto(memoField(), '새 메모');
+    const save = getByText(document, 'button', '저장하기');
+    save.focus();
+    await click(save);
+    await waitFor(() => expect(fake.saved).toHaveLength(1));
+    // 브라우저는 잠긴 요소의 포커스를 body로 보낸다. jsdom은 그러지 않아 body로 직접 옮겨 흉내 낸다.
+    document.body.tabIndex = -1;
+    document.body.focus();
+    document.body.removeAttribute('tabindex');
+    return release;
+  }
+  const form = () => getBySelector(document, 'form[aria-label="개인 평가"]');
+
+  it('저장 중에는 aria-busy와 "저장 중…" 문구가 보이고, 끝나면 사라진다', async () => {
+    const release = await startSaving();
+    expect(form().getAttribute('aria-busy')).toBe('true');
+    expect(form().querySelector('button[type="submit"]')?.textContent).toContain('저장 중…');
+    release();
+    await waitFor(() => expect(form().getAttribute('aria-busy')).toBe('false'));
+    expect(form().querySelector('button[type="submit"]')?.textContent).toBe('저장하기');
+  });
+
+  it('저장이 끝나면 body에 빠진 포커스를 폼 안으로 되돌린다', async () => {
+    const release = await startSaving();
+    expect(document.activeElement).toBe(document.body);
+    release();
+    await waitFor(() => expect(form().contains(document.activeElement)).toBe(true));
+  });
+
+  it('저장 중 다른 곳으로 옮긴 포커스는 건드리지 않는다', async () => {
+    const release = await startSaving();
+    const outside = document.createElement('input');
+    document.body.appendChild(outside);
+    outside.focus();
+    release();
+    await waitFor(() => expect(form().getAttribute('aria-busy')).toBe('false'));
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+  });
+});
+
 describe('입력 길이와 저장 실패', () => {
   const over = '가'.repeat(20_001);
 
