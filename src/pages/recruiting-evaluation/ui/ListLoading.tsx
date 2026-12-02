@@ -122,6 +122,7 @@ export function ListLoading({
             setFailures({ error, count: MAX_AUTO_RETRY_FAILURES - 1 });
             onRetry();
           }}
+          data-keep-color
           className="cursor-pointer rounded-sm border border-slate-300 bg-white px-4 py-2 text-[13px] font-semibold text-slate-800 hover:bg-slate-50"
         >
           다시 시도

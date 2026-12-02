@@ -7,11 +7,12 @@ import {
   DRAFT_TTL_MS,
   RECOVERED_DRAFTS_KEY,
 } from '@/pages/recruiting-evaluation/model/draftRecovery';
-import { render, type Rendered, waitFor } from '@/test/dom';
+import { getAccessToken, setAccessToken } from '@/shared/api/client';
+import { click, getByText, render, type Rendered, waitFor } from '@/test/dom';
 
 import App from './App';
 
-const restored = vi.hoisted(() => ({ session: null as AuthSession | null }));
+const restored = vi.hoisted(() => ({ session: null as AuthSession | null, failed: false }));
 
 vi.mock('@/entities/auth/api/authApi', () => ({
   INVALID_ACCOUNT_MESSAGE: '계정 정보를 확인할 수 없습니다.',
@@ -19,7 +20,11 @@ vi.mock('@/entities/auth/api/authApi', () => ({
   logout: vi.fn(() => Promise.resolve()),
   restoreSession: vi.fn(() =>
     Promise.resolve(
-      restored.session ? { status: 'ok', session: restored.session } : { status: 'signedOut' },
+      restored.failed
+        ? { status: 'failed' }
+        : restored.session
+          ? { status: 'ok', session: restored.session }
+          : { status: 'signedOut' },
     ),
   ),
 }));
@@ -45,6 +50,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  restored.failed = false;
   screen?.unmount();
 });
 
@@ -136,5 +142,16 @@ describe('App 계정별 처리', () => {
       event();
       expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).toBeNull();
     }
+  });
+
+  it('로그인 상태를 확인하지 못하면 연결 확인 안내를 보이고, 로그인 화면으로 가며 토큰을 비운다', async () => {
+    restored.failed = true;
+    setAccessToken('stale-token');
+    screen = await render(<App />);
+    await waitFor(() => getByText(document, 'p', '네트워크 연결을 확인한 뒤 다시 시도해 주세요.'));
+
+    await click(getByText(document, 'button', '로그인 화면으로'));
+    expect(getAccessToken()).toBeNull();
+    expect(document.body.textContent).not.toContain('로그인 상태를 확인하지 못했습니다.');
   });
 });

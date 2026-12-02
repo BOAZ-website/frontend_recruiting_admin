@@ -18,7 +18,7 @@ import {
 } from '@/pages/recruiting-evaluation/model/draftRecovery';
 import { TRACK_LABELS, type TrackType } from '@/pages/recruiting-evaluation/model/types';
 import { EvaluationManagePage } from '@/pages/recruiting-evaluation/ui/EvaluationManagePage';
-import { setSessionExpiredHandler } from '@/shared/api/client';
+import { setAccessToken, setSessionExpiredHandler } from '@/shared/api/client';
 import boazLogo from '@/shared/assets/boaz-logo.png';
 import { confirmLeave } from '@/shared/lib/leaveGuard';
 import { LoginScreen } from '@/widgets/login-modal/ui/LoginScreen';
@@ -367,6 +367,7 @@ export default function App() {
         className="flex h-full flex-col items-center justify-center gap-3 text-sm text-slate-700"
       >
         <p>로그인 상태를 확인하지 못했습니다.</p>
+        <p>네트워크 연결을 확인한 뒤 다시 시도해 주세요.</p>
         <button
           type="button"
           onClick={() => {
@@ -376,6 +377,18 @@ export default function App() {
           className="cursor-pointer rounded-sm border border-slate-300 bg-white px-4 py-2 text-[13px] font-semibold text-slate-800 hover:bg-slate-50"
         >
           다시 시도
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            // 연결이 끊겨 있을 수 있어 서버 로그아웃은 부르지 않는다. 이 탭의 토큰만 비우고 로그인 화면을 보인다.
+            setAccessToken(null);
+            setIsRestoreFailed(false);
+            setSession(null);
+          }}
+          className="cursor-pointer rounded-sm px-4 py-2 text-[13px] font-semibold text-slate-600 underline hover:text-slate-900"
+        >
+          로그인 화면으로
         </button>
       </main>
     );

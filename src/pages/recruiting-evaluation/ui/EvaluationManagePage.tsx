@@ -73,6 +73,8 @@ const DETAIL_KEY = 'boaz_recruit_detail';
 
 /** 알림을 띄운 저장 종류. 실패 알림을 다른 저장의 성공 알림이 덮어쓰지 않게 구분한다. */
 type ToastSource = 'my-evaluation' | 'final-decision';
+/** 초안 복구 알림이 남는 시간. */
+const RECOVERY_TOAST_DURATION_MS = 8000;
 
 interface SavedDetail {
   /** 이 화면을 보던 계정. 다른 계정으로 로그인하면 되살리지 않는다. */
@@ -257,11 +259,16 @@ export function EvaluationManagePage({
 
   // 실패 알림은 직접 닫을 때까지 남긴다. 다른 저장(내 평가·최종 판정)의 성공 알림이 덮어쓰면 실패를 놓치므로 그때는 성공 알림을 띄우지 않는다.
   // 같은 저장을 다시 시도해 성공하면 실패가 풀린 것이므로 성공 알림으로 바꾼다.
-  const showToast = (message: string, tone: ToastMessage['tone'], source: ToastSource) =>
+  const showToast = (
+    message: string,
+    tone: ToastMessage['tone'],
+    source: ToastSource,
+    durationMs?: number,
+  ) =>
     setToast((prev) =>
       tone === 'success' && prev?.tone === 'error' && prev.source !== source
         ? prev
-        : { id: Date.now(), message, tone, source },
+        : { id: Date.now(), message, tone, source, ...(durationMs && { durationMs }) },
     );
 
   // 평가 화면을 열고 내 평가(REC-ADMIN-16)를 읽어 폼을 채운다. 없으면(null) 빈 폼으로 둔다.
@@ -293,11 +300,13 @@ export function EvaluationManagePage({
       });
       setDraft(recovered ?? loaded);
       setSavedDraft(loaded);
+      // 저장해야 반영된다는 안내를 놓치지 않게 다른 성공 알림(3초)보다 오래 둔다.
       if (recovered)
         showToast(
           '저장하지 않은 입력을 복구했습니다. 저장해야 반영됩니다.',
           'success',
           'my-evaluation',
+          RECOVERY_TOAST_DURATION_MS,
         );
     } catch (error) {
       if (requestId !== openRequestRef.current) return;

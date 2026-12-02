@@ -58,6 +58,15 @@ describe('Toast', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('durationMs를 준 성공 알림은 그 시간 뒤에 닫힌다', async () => {
+    const onClose = vi.fn();
+    screen = await render(<Toast toast={{ ...success, durationMs: 8000 }} onClose={onClose} />);
+    await act(async () => vi.advanceTimersByTime(7999));
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('오류 알림은 닫기 버튼을 눌러야 닫힌다', async () => {
     const onClose = vi.fn();
     screen = await render(<Toast toast={failure} onClose={onClose} />);

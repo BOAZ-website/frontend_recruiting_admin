@@ -19,11 +19,11 @@
 .evaluation-page [style*='color:'] {
   color: #4b4d52 !important;
 }
-.evaluation-page [class*='bg-'],
+.evaluation-page [class*='bg-']:not(:where([data-keep-color])),
 .evaluation-page [style*='background:'] {
   background: #fff !important;
 }
-.evaluation-page [class*='border-'],
+.evaluation-page [class*='border-']:not(:where([data-keep-color])),
 .evaluation-page [style*='border-color:'] {
   border-color: #e6e6e9 !important;
 }
@@ -69,8 +69,8 @@
 .evaluation-page input[type='checkbox'] {
   accent-color: #777;
 }
-/* 공용 도구 줄 컴포넌트(FilterDropdown·SearchInput)는 출결 화면과 같은 모양을 유지한다(위의 버튼·입력칸 일괄 규칙에서 뺀다). */
-.evaluation-page :is(button, input).rounded-sm {
+/* 공용 도구 줄 컴포넌트(FilterDropdown·SearchInput)는 출결 화면과 같은 모양을 유지한다(위의 버튼·입력칸 일괄 규칙에서 뺀다). data-keep-color를 붙인 요소(실패 화면의 다시 시도 버튼)는 이 규칙에서도 빠져 기본 모서리를 쓴다. */
+.evaluation-page :is(button, input).rounded-sm:not(:where([data-keep-color])) {
   border-radius: 0.25rem;
 }
 .evaluation-page input.text-xs {
@@ -1291,7 +1291,13 @@
 
 /* 비어 있는 값('-'). 채워진 값보다 연하게 둔다(ValueText). */
 .evaluation-page .review-empty-value {
-  color: #cbd5e1;
+  /* 흰 바탕 대비 4.5:1 이상(#64748b는 4.76:1). */
+  color: #64748b;
+}
+
+/* 상세 창 제목은 글자에 윤곽선이 붙지 않게 간격을 둔다. 전역 규칙(index.css)보다 선택자 우선순위가 높아 !important 없이 이긴다. */
+.evaluation-page .evaluation-detail h2:focus-visible {
+  outline-offset: 4px;
 }
 
 /* 평가 화면 맨 위 한 줄(밑줄 탭 + 순번·이전·다음). 탭 줄의 회색 밑줄을 줄 전체로 옮기고, 이전·다음은 탭 글자와 같은 높이에 둔다. */

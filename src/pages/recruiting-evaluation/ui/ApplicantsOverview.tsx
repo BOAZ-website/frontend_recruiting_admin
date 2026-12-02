@@ -237,7 +237,7 @@ export function ApplicantsOverview({
                     onKeyDown={openRowOnKey(() => setDetail(applicant))}
                     className="cursor-pointer"
                   >
-                    <td className="px-4 font-semibold break-keep wrap-break-word">
+                    <td className="px-4 font-semibold whitespace-nowrap">
                       {displayValue(applicant.name)}
                     </td>
                     <td className="px-4">
