@@ -113,4 +113,27 @@ describe('App 계정별 처리', () => {
     await waitFor(() => expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).toBeNull());
     expect(fetchRecruitments).not.toHaveBeenCalled();
   });
+
+  it('화면이 다시 보이거나 포커스를 얻을 때도 만료 초안을 지운다', async () => {
+    restored.session = null;
+    screen = await render(<App />);
+    await waitFor(() => expect(screen.container.textContent).not.toContain('불러오는 중'));
+
+    for (const event of [
+      () => document.dispatchEvent(new Event('visibilitychange')),
+      () => window.dispatchEvent(new Event('focus')),
+    ]) {
+      sessionStorage.setItem(
+        RECOVERED_DRAFTS_KEY,
+        JSON.stringify({
+          '2:3:7': {
+            draft: { decision: null, score: null, memo: '오래된 메모', interview_question: '' },
+            savedAt: Date.now() - DRAFT_TTL_MS,
+          },
+        }),
+      );
+      event();
+      expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).toBeNull();
+    }
+  });
 });

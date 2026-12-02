@@ -400,12 +400,14 @@ describe('로그인 만료 뒤 초안 복구와 화면 기억', () => {
     expect(getByText(document, 'button', '저장하기').hasAttribute('disabled')).toBe(false);
     expect(fake.saved).toHaveLength(0);
     expect(sessionStorage.getItem('boaz_recruit_drafts')).toBeNull();
+    expect(document.body.textContent).toContain('저장하지 않은 입력을 복구했습니다.');
   });
 
-  it('다른 계정이 남긴 초안은 보이지 않는다', async () => {
+  it('다른 계정이 남긴 초안은 보이지 않고 복구 안내도 없다', async () => {
     keepDraftOf(ME + 1);
     await openApplicant(1);
     expect(memoField().value).toBe('저장본');
+    expect(document.body.textContent).not.toContain('저장하지 않은 입력을 복구했습니다.');
   });
 
   it('보던 지원자 화면은 같은 계정·공고일 때만 되살린다', async () => {

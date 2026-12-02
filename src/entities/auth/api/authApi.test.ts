@@ -1,9 +1,10 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/shared/api/apiError';
 import { api, refreshAccessToken, setAccessToken } from '@/shared/api/client';
 
-import { login, restoreSession, sessionOf } from './authApi';
+import { login, logout, restoreSession, sessionOf } from './authApi';
 
 vi.mock('@/shared/api/client', async () => {
   const { ApiError: Error } = await import('@/shared/api/apiError');
@@ -31,6 +32,7 @@ beforeEach(() => {
   vi.mocked(api.get).mockReset();
   vi.mocked(api.post).mockReset();
   vi.mocked(setAccessToken).mockClear();
+  localStorage.clear();
 });
 
 describe('초기 세션 복원', () => {
@@ -58,6 +60,12 @@ describe('초기 세션 복원', () => {
     vi.mocked(refreshAccessToken).mockResolvedValue('ok');
     vi.mocked(api.get).mockRejectedValueOnce(new TypeError('network error'));
     await expect(restoreSession()).resolves.toEqual({ status: 'failed' });
+  });
+
+  it('연결 끊김이 아닌 TypeError(코드 오류)는 확인 실패가 아니라 로그아웃으로 본다', async () => {
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    vi.mocked(api.get).mockRejectedValueOnce(new TypeError('Cannot read properties of undefined'));
+    await expect(restoreSession()).resolves.toEqual({ status: 'signedOut' });
   });
 
   it('정상이면 세션을 돌려준다', async () => {
@@ -143,5 +151,41 @@ describe('계정 응답 검증', () => {
     vi.mocked(refreshAccessToken).mockResolvedValue('ok');
     vi.mocked(api.get).mockResolvedValue({ ...account, role: 'HOST' });
     await expect(restoreSession()).resolves.toEqual({ status: 'invalidAccount' });
+  });
+});
+
+describe('로그아웃 실패 표시', () => {
+  it('로그아웃 요청이 실패하면 다음 시작 때 로그아웃을 다시 시도해 되살리지 않는다', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError(503, 'HTTP_ERROR', ''));
+    await expect(logout()).rejects.toMatchObject({ status: 503 });
+
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    vi.mocked(api.post).mockResolvedValue(undefined);
+    await expect(restoreSession()).resolves.toEqual({ status: 'signedOut' });
+    expect(api.post).toHaveBeenLastCalledWith('/api/v1/auth/admin/logout');
+    expect(api.get).not.toHaveBeenCalled();
+
+    // 성공했으니 표시가 지워져 다음 시작은 평소대로 되살린다.
+    vi.mocked(api.get).mockResolvedValue(account);
+    await expect(restoreSession()).resolves.toMatchObject({ status: 'ok' });
+  });
+
+  it('다시 시도한 로그아웃도 실패하면 표시를 남긴 채 확인 실패로 본다', async () => {
+    vi.mocked(api.post).mockRejectedValue(new ApiError(0, 'NETWORK_ERROR', ''));
+    await expect(logout()).rejects.toBeDefined();
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    await expect(restoreSession()).resolves.toEqual({ status: 'failed' });
+    await expect(restoreSession()).resolves.toEqual({ status: 'failed' });
+  });
+
+  it('새로 로그인하면 표시를 지운다', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError(503, 'HTTP_ERROR', ''));
+    await expect(logout()).rejects.toBeDefined();
+    vi.mocked(api.post).mockResolvedValue({ access_token: 'token' });
+    vi.mocked(api.get).mockResolvedValue(account);
+    await login({ username: 'qa', password: 'pw' });
+
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    await expect(restoreSession()).resolves.toMatchObject({ status: 'ok' });
   });
 });

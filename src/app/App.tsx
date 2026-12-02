@@ -241,6 +241,19 @@ export default function App() {
   }, [session]);
 
   useEffect(() => {
+    // 탭을 열어 둔 채 타이머가 늦게 도는 경우(절전 등)를 위해, 화면이 다시 보이거나 포커스를 얻을 때도 만료 초안을 지운다.
+    const purge = () => {
+      if (document.visibilityState === 'visible') purgeExpiredDrafts();
+    };
+    document.addEventListener('visibilitychange', purge);
+    window.addEventListener('focus', purge);
+    return () => {
+      document.removeEventListener('visibilitychange', purge);
+      window.removeEventListener('focus', purge);
+    };
+  }, []);
+
+  useEffect(() => {
     // 토큰 재발급까지 거절되면(로그인이 정말 끝남) 로그인 화면으로 돌아간다.
     // 같은 계정으로 다시 로그인하면 이어서 쓸 수 있게 미저장 초안과 보던 화면은 남긴다(계정 id로 구분한다).
     setSessionExpiredHandler(() => {

@@ -293,6 +293,7 @@ export function EvaluationManagePage({
       });
       setDraft(recovered ?? loaded);
       setSavedDraft(loaded);
+      if (recovered) showToast('저장하지 않은 입력을 복구했습니다.', 'success', 'my-evaluation');
     } catch (error) {
       if (requestId !== openRequestRef.current) return;
       setMyEvaluationError(error instanceof Error ? error : new Error(String(error)));
@@ -336,10 +337,12 @@ export function EvaluationManagePage({
 
   // 로그인이 만료되면 App이 이 화면을 닫기 전에 미저장 초안을 남길 수 있게 지금 초안을 알려 준다.
   const draftSnapshotRef = useRef<DraftSnapshot | null>(null);
-  draftSnapshotRef.current =
-    selectedApplicant && isDraftDirty
-      ? { adminId: account.adminId, recruitmentId, applicantId: selectedApplicant.id, draft }
-      : null;
+  useEffect(() => {
+    draftSnapshotRef.current =
+      selectedApplicant && isDraftDirty
+        ? { adminId: account.adminId, recruitmentId, applicantId: selectedApplicant.id, draft }
+        : null;
+  });
   useEffect(() => registerDraftSnapshot(() => draftSnapshotRef.current), []);
 
   // 브라우저 뒤로 가기(마우스패드 쓸어 넘기기 포함)로 평가 화면에서 목록으로 돌아가게 한다.
