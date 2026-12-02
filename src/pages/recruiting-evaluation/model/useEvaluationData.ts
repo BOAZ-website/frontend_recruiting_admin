@@ -1,10 +1,14 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import * as recruitmentApi from '@/entities/recruitment/api/recruitmentApi';
 import { ApiError } from '@/shared/api/client';
 
 import { tableLayoutOf } from './applicantList';
-import { checkApplicantResponses } from './applicantResponse';
+import {
+  checkApplicantResponses,
+  InvalidResponseError,
+  type SkippedApplicant,
+} from './applicantResponse';
 import { applyMyEvaluation } from './myEvaluationForm';
 import type {
   ApplicantAnswerDto,
@@ -17,7 +21,6 @@ import type {
   MyEvaluationDto,
   MyEvaluationInput,
   TableLayout,
-  TrackType,
 } from './types';
 
 /** 서류 평가 화면의 서버 데이터와 저장 함수. 화면의 선택·필터·입력 상태는 화면이 따로 가진다. */
@@ -49,8 +52,11 @@ export interface EvaluationDataState {
    * 그 행을 잠그고 고른 값을 보이도록 화면 밖에서 가진다(V-10).
    */
   pendingFinalDecisions: Readonly<Record<number, EvaluationDecision>>;
-  /** 마지막 목록 응답에서 값이 이상해 뺀 지원서 id. 비어 있지 않으면 화면 위에 알린다. */
-  skippedApplicantIds: number[];
+  /**
+   * 지금 화면에 그려진 목록(applicants)에서 값이 이상해 뺀 지원서. 목록을 새 값으로 바꿀 때만 함께 바뀌고,
+   * 다시 읽기에 일시 실패해 기존 목록을 그대로 두는 동안은 그대로다. 비어 있지 않으면 화면 위에 알린다.
+   */
+  skippedApplicants: readonly SkippedApplicant[];
 }
 
 /** 지원서 요약(DRAFT 포함)에 평가 집계를 붙인다. 집계가 없는 지원서는 빈 집계다. */
@@ -79,16 +85,18 @@ const MAX_RELOADS_AFTER_SAVES = 3;
 /**
  * load()를 부르고, 읽는 사이에 저장이 끝났으면(generation이 바뀌었으면) 저장 전 값일 수 있어 다시 읽는다.
  * 저장보다 먼저 시작한 조회가 늦게 와 저장 결과를 되돌리지 않게 한다. 저장이 끝난 뒤 시작한 조회는 서버 값을 그대로 따른다.
- * 저장이 계속 이어지면 목록이 끝없이 다시 읽히므로, 다시 읽는 횟수에 상한을 두고 넘으면 마지막 응답을 쓴다(다음 조회가 바로잡는다).
+ * 저장이 계속 이어지면 목록이 끝없이 다시 읽히므로 다시 읽는 횟수에 상한을 둔다. 상한을 넘겨서도 마지막 응답이
+ * 저장과 겹쳤으면 저장 전 값일 수 있어 쓰지 않고 null을 돌려준다(호출한 쪽은 기존 목록을 두고 다음 조회에 맡긴다).
  */
 export async function loadAfterSaves<T>(
   load: () => Promise<T>,
   generation: () => number,
-): Promise<T> {
+): Promise<T | null> {
   for (let reloads = 0; ; reloads += 1) {
     const before = generation();
     const value = await load();
-    if (generation() === before || reloads >= MAX_RELOADS_AFTER_SAVES) return value;
+    if (generation() === before) return value;
+    if (reloads >= MAX_RELOADS_AFTER_SAVES) return null;
   }
 }
 
@@ -108,26 +116,23 @@ export async function settleBoth<A, B>(a: Promise<A>, b: Promise<B>): Promise<[A
 }
 
 /** 공고 하나의 서류 평가 데이터를 서버에서 읽고 쓴다. recruitmentId가 바뀌면 화면을 key로 새로 만든다. */
-export function useEvaluationData(
-  recruitmentId: number,
-  adminId: number,
-  visibleTracks: readonly TrackType[],
-): EvaluationDataState {
+export function useEvaluationData(recruitmentId: number, adminId: number): EvaluationDataState {
   const [applicants, setApplicants] = useState<ApplicantEvaluationDto[]>([]);
-  const [skippedApplicantIds, setSkippedApplicantIds] = useState<number[]>([]);
+  const [skippedApplicants, setSkippedApplicants] = useState<readonly SkippedApplicant[]>([]);
+  // 저장과 겹쳐 쓰지 못한 조회는 지금 목록을 그대로 돌려준다. 그때 읽을 수 있게 마지막 목록을 가진다.
+  const applicantsRef = useRef(applicants);
+  useEffect(() => {
+    applicantsRef.current = applicants;
+  }, [applicants]);
   // 연달아 다시 읽을 때 늦게 온 옛 응답이 새 목록을 덮지 않게 마지막 요청만 반영한다.
   const fetchRequestRef = useRef(0);
   // 개인 평가·최종 평가 저장이 성공할 때마다 올린다. 그 전에 시작한 목록 조회 결과는 버리고 다시 읽는다.
   const saveGenerationRef = useRef(0);
-  // 빠진 지원서 안내는 이 계정이 볼 수 있는 부문만 센다. 배열 참조가 렌더마다 바뀌어도 fetchApplicants가 바뀌지 않게 ref로 읽는다.
-  const visibleTracksRef = useRef(visibleTracks);
-  visibleTracksRef.current = visibleTracks;
 
   const fetchApplicants = useCallback(async (): Promise<ApplicantEvaluationDto[]> => {
     const requestId = ++fetchRequestRef.current;
-    let merged: ApplicantEvaluationDto[];
     try {
-      const [summaries, evaluations] = await loadAfterSaves(
+      const loaded = await loadAfterSaves(
         () =>
           settleBoth(
             recruitmentApi.fetchApplicantSummaries(recruitmentId),
@@ -135,19 +140,24 @@ export function useEvaluationData(
           ),
         () => saveGenerationRef.current,
       );
+      // 저장과 계속 겹쳐 쓰지 못했다. 저장 결과를 확인한 지금 목록을 두고 다음 조회에 맡긴다.
+      if (!loaded) return applicantsRef.current;
       // 구조가 틀리면 목록 영역에 '지원자 정보를 불러오지 못했습니다.'를 보이고, 값이 이상한 지원서는 그 건만 빼고 그린다.
-      const checked = checkApplicantResponses(summaries, evaluations, visibleTracksRef.current);
-      merged = mergeApplicants(checked.summaries, checked.evaluations);
+      const checked = checkApplicantResponses(...loaded);
+      const merged = mergeApplicants(checked.summaries, checked.evaluations);
       if (requestId === fetchRequestRef.current) {
         setApplicants(merged);
-        setSkippedApplicantIds(checked.skippedIds);
+        setSkippedApplicants(checked.skipped);
       }
+      return merged;
     } catch (error) {
-      // 조회가 실패하면 이전 조회의 빠진 지원서 안내는 오래된 값이라 비운다.
-      if (requestId === fetchRequestRef.current) setSkippedApplicantIds([]);
+      // 일시 오류면 화면은 기존 목록을 그대로 두므로 안내도 그대로 둔다. 목록을 숨기는 오류(403·404·응답 모양 오류)면 안내도 숨긴다.
+      const hidesList =
+        error instanceof InvalidResponseError ||
+        (error instanceof ApiError && (error.status === 403 || error.status === 404));
+      if (hidesList && requestId === fetchRequestRef.current) setSkippedApplicants([]);
       throw error;
     }
-    return merged;
   }, [recruitmentId]);
 
   // 표 문항의 줄·칸은 답변 API에 없어 공고 문항 목록에서 가져온다. 공고마다 한 번만 읽는다.
@@ -251,6 +261,6 @@ export function useEvaluationData(
     saveMyEvaluation,
     updateFinalDecision,
     pendingFinalDecisions,
-    skippedApplicantIds,
+    skippedApplicants,
   };
 }

@@ -4,7 +4,7 @@
  *   · 한 건의 값만 이상하면(모르는 상태·부문·판정, 그리다 깨질 필드 모양, 제출했는데 부문이 빈 지원서) 그 건만 빼고 나머지는 그린다.
  *     뺀 건수는 화면 위에 알려 평가에서 조용히 빠지지 않게 한다. 한 건 때문에 평가자 전원이 막히지 않게 하기 위해서다.
  */
-import type { EvaluationDecision } from './types';
+import type { EvaluationDecision, TrackType } from './types';
 
 export const INVALID_APPLICANTS_MESSAGE = '지원자 정보를 불러오지 못했습니다.';
 
@@ -59,8 +59,24 @@ function isEvaluation(value: Record<string, unknown>): boolean {
 export interface CheckedApplicantResponses<S, E> {
   summaries: S[];
   evaluations: E[];
-  /** 값이 이상해 뺀 지원서 id(visibleTracks를 주면 그 부문과 부문을 알 수 없는 건만). 비어 있지 않으면 화면이 id를 적어 알린다(서비스운영팀이 찾을 수 있게). */
-  skippedIds: number[];
+  /** 값이 이상해 뺀 지원서. 비어 있지 않으면 화면이 id를 적어 알린다(서비스운영팀이 찾을 수 있게). */
+  skipped: SkippedApplicant[];
+}
+
+/** 값이 이상해 목록에서 뺀 지원서. 부문을 알 수 없으면(비어 있거나 모르는 값) track은 null이다. */
+export interface SkippedApplicant {
+  id: number;
+  track: TrackType | null;
+}
+
+/** 뺀 지원서 중 이 계정이 볼 수 있는 부문의 건과 부문을 알 수 없는 건의 id. 다른 부문 건은 알리지 않는다. */
+export function skippedIdsVisibleTo(
+  skipped: readonly SkippedApplicant[],
+  visibleTracks: readonly TrackType[],
+): number[] {
+  return skipped
+    .filter((item) => item.track === null || visibleTracks.includes(item.track))
+    .map((item) => item.id);
 }
 
 /**
@@ -70,7 +86,6 @@ export interface CheckedApplicantResponses<S, E> {
 export function checkApplicantResponses<S, E>(
   summaries: S[],
   evaluations: E[],
-  visibleTracks?: readonly string[],
 ): CheckedApplicantResponses<S, E> {
   // 타입은 서버 계약일 뿐이라 실제 값은 모르는 것으로 보고 검사한다.
   const rawSummaries: unknown = summaries;
@@ -86,15 +101,11 @@ export function checkApplicantResponses<S, E>(
     summaries: keptSummaries as S[],
     evaluations: rawEvaluations.filter(keep) as E[],
     // id는 위 구조 검사로 숫자임이 확인된 값이라 그대로 보여도 된다.
-    // 볼 수 있는 부문이 정해졌으면 다른 부문 건은 알리지 않는다. 부문을 알 수 없는 건(모르는 값·비어 있음)은 알린다.
-    skippedIds: rawSummaries
-      .filter(
-        (item) =>
-          !keep(item) &&
-          (!visibleTracks ||
-            !TRACKS.includes(item.track) ||
-            visibleTracks.includes(item.track as string)),
-      )
-      .map((item) => item.id as number),
+    skipped: rawSummaries
+      .filter((item) => !keep(item))
+      .map((item) => ({
+        id: item.id as number,
+        track: TRACKS.includes(item.track) ? (item.track as TrackType) : null,
+      })),
   };
 }

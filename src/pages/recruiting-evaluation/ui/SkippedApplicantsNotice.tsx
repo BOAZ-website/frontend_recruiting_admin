@@ -1,8 +1,14 @@
 // 안내에 적는 id 수. 많이 빠졌을 때 화면이 안내로 가득 차지 않게 앞 20개만 적는다.
 const MAX_LISTED_IDS = 20;
 
-/** 값이 이상해 목록에서 뺀 지원서가 있다는 안내. 목록 화면과 평가 상세 화면이 같이 쓴다. */
-export function SkippedApplicantsNotice({ ids }: { ids: number[] }) {
+interface SkippedApplicantsNoticeProps {
+  ids: readonly number[];
+  /** list는 목록 화면, detail은 평가 상세 화면이다. 상세에서는 이동 대상에서 뺐다고 알린다. */
+  variant: 'list' | 'detail';
+}
+
+/** 값이 이상해 뺀 지원서가 있다는 안내. 목록 화면과 평가 상세 화면이 같이 쓴다. */
+export function SkippedApplicantsNotice({ ids, variant }: SkippedApplicantsNoticeProps) {
   if (ids.length === 0) return null;
   const rest = ids.length - MAX_LISTED_IDS;
   return (
@@ -12,8 +18,9 @@ export function SkippedApplicantsNotice({ ids }: { ids: number[] }) {
       className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
     >
       지원서 {ids.length}건(id {ids.slice(0, MAX_LISTED_IDS).join(', ')}
-      {rest > 0 ? ` 외 ${rest}건` : ''})은 정보를 확인할 수 없어 목록에서 뺐습니다. 서비스운영팀에
-      알려 주시고, 해결 전에는 서류 평가를 마감하지 마세요.
+      {rest > 0 ? ` 외 ${rest}건, 앞 ${MAX_LISTED_IDS}건만 표시` : ''})은 정보를 확인할 수 없어{' '}
+      {variant === 'detail' ? '이동 대상에서' : '목록에서'} 뺐습니다. 서비스운영팀에 알려 주시고,
+      해결 전에는 서류 평가를 마감하지 마세요.
     </p>
   );
 }

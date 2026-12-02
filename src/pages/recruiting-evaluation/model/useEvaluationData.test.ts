@@ -29,16 +29,27 @@ describe('늦은 목록 응답', () => {
 });
 
 describe('저장 뒤 재조회 상한', () => {
-  it('저장이 계속 이어져도 다시 읽는 횟수는 3번까지이고 마지막 응답을 쓴다', async () => {
+  it('저장이 계속 이어져 4번 모두 겹치면 응답을 쓰지 않고 null을 돌려준다', async () => {
     let generation = 0;
     let calls = 0;
     const load = async () => {
       calls += 1;
       generation += 1;
+      return `저장 전 판정 응답${calls}`;
+    };
+    await expect(loadAfterSaves(load, () => generation)).resolves.toBeNull();
+    expect(calls).toBe(4);
+  });
+
+  it('상한 안에서 겹치지 않은 응답이 오면 그 응답을 쓴다', async () => {
+    let generation = 0;
+    let calls = 0;
+    const load = async () => {
+      calls += 1;
+      if (calls < 4) generation += 1;
       return `응답${calls}`;
     };
     await expect(loadAfterSaves(load, () => generation)).resolves.toBe('응답4');
-    expect(calls).toBe(4);
   });
 });
 

@@ -18,6 +18,8 @@ interface ListLoadingProps {
   onRetry: () => void;
   /** 가운데에 보일 문구. 기본은 지원자 목록이다. */
   message?: string;
+  /** 연속 실패 뒤 보일 문구. 기본은 목록이다. */
+  failureMessage?: string;
   /** 표시 영역의 최소 높이. 화면 전체는 50vh, 카드 안은 더 작게 준다. */
   minHeightClassName?: string;
 }
@@ -83,10 +85,11 @@ export function ListLoading({
   isLoading,
   onRetry,
   message = '지원자 목록을 불러오는 중입니다.',
+  failureMessage = '목록을 불러오지 못했습니다.',
   minHeightClassName = 'min-h-[50vh]',
 }: ListLoadingProps) {
   const hasError = error !== null && !isLoading;
-  // 연속 실패 횟수. 새 오류가 올 때마다 하나 늘고, 읽기에 성공하거나(오류가 사라짐) 다시 시도를 누르면 0으로 돌아간다.
+  // 연속 실패 횟수. 새 오류가 올 때마다 하나 늘고, 읽기에 성공하면(오류가 사라짐) 0으로 돌아간다. 다시 시도를 누르면 한 번만 더 실패해도 실패 화면이 되도록 한도 직전으로 둔다.
   const [failures, setFailures] = useState({ error: null as Error | null, count: 0 });
   if (hasError && failures.error !== error) {
     setFailures({ error, count: failures.count + 1 });
@@ -95,7 +98,7 @@ export function ListLoading({
   }
   const exhausted = failures.count >= MAX_AUTO_RETRY_FAILURES;
   const permanentMessage = hasError
-    ? (permanentErrorMessageOf(error) ?? (exhausted ? '목록을 불러오지 못했습니다.' : null))
+    ? (permanentErrorMessageOf(error) ?? (exhausted ? failureMessage : null))
     : null;
 
   useEffect(() => {
@@ -114,7 +117,8 @@ export function ListLoading({
         <button
           type="button"
           onClick={() => {
-            setFailures({ error, count: 0 });
+            // 다시 시도 뒤에는 한 번만 실패해도 바로 실패 화면을 보인다. 사용자가 이미 기다린 뒤라 또 스피너로 돌리지 않는다.
+            setFailures({ error, count: MAX_AUTO_RETRY_FAILURES - 1 });
             onRetry();
           }}
           className="px-4"

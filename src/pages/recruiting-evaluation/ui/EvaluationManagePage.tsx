@@ -27,6 +27,7 @@ import {
   UNSAVED_EVALUATION_MESSAGE,
   validateMyEvaluation,
 } from '../model/myEvaluationForm';
+import { skippedIdsVisibleTo } from '../model/applicantResponse';
 import { FINAL_DECISION_SAVED_MESSAGE, finalDecisionFailureNoticeOf } from '../model/finalDecision';
 import {
   type ApplicantEvaluationDto,
@@ -136,8 +137,11 @@ export function EvaluationManagePage({
     saveMyEvaluation,
     updateFinalDecision,
     pendingFinalDecisions,
-    skippedApplicantIds,
-  } = useEvaluationData(recruitmentId, account.adminId, visibleTracksOf(account));
+    skippedApplicants,
+  } = useEvaluationData(recruitmentId, account.adminId);
+  const visibleTracks = visibleTracksOf(account);
+  // 다른 부문 건은 알리지 않는다.
+  const skippedApplicantIds = skippedIdsVisibleTo(skippedApplicants, visibleTracks);
   const canWriteFinalDecision = canWriteFinalDecisionOf(account, track);
 
   // 부문별 서류 평가 목록의 검색·필터·정렬. 상세에서 목록으로 돌아오거나 다른 부문에 다녀와도 남도록 여기서 가진다.
@@ -390,8 +394,9 @@ export function EvaluationManagePage({
   }
 
   // 화면을 연 뒤 다시 읽은 목록에서 빠진 지원서(값 이상 등)는 건너뛴다. 현재 지원서는 목록에 없어도 기준점으로 둔다.
+  const applicantIds = new Set(applicants.map((item) => item.id));
   const navigableQueue = reviewQueue.filter(
-    (id) => id === selectedApplicant?.id || applicants.some((item) => item.id === id),
+    (id) => id === selectedApplicant?.id || applicantIds.has(id),
   );
 
   // 평가 화면의 이전·다음 이동. 화면을 연 목록 순서(reviewQueue)를 따르고, 양 끝에서는 물어본 뒤 반대쪽 끝으로 간다.
@@ -526,7 +531,7 @@ export function EvaluationManagePage({
       <>
         {skippedApplicantIds.length > 0 && (
           <div className="mb-3">
-            <SkippedApplicantsNotice ids={skippedApplicantIds} />
+            <SkippedApplicantsNotice ids={skippedApplicantIds} variant="detail" />
           </div>
         )}
         <ApplicantReviewDetail
@@ -610,14 +615,14 @@ export function EvaluationManagePage({
         </h1>
       </div>
 
-      <SkippedApplicantsNotice ids={skippedApplicantIds} />
+      <SkippedApplicantsNotice ids={skippedApplicantIds} variant="list" />
 
       {mainTab === 'applicants' && (
         <ApplicantsOverview
           fetchApplicants={fetchApplicants}
           fetchAnswers={fetchAnswers}
           onEvaluate={handleEvaluateFromOverview}
-          visibleTracks={visibleTracksOf(account)}
+          visibleTracks={visibleTracks}
           canViewAllApplicants={canViewAllApplicants(account)}
           ownSummaryTrack={ownSummaryTrackOf(account)}
         />

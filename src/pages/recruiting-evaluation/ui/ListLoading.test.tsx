@@ -35,11 +35,35 @@ describe('목록 불러오기 연속 실패', () => {
     await act(async () => vi.advanceTimersByTime(10_000));
     expect(onRetry).toHaveBeenCalledTimes(2);
 
-    // 다시 시도를 누르면 횟수가 0부터 다시 시작해 저절로 다시 읽기를 재개한다.
+    // 다시 시도를 누른 뒤에는 한 번만 실패해도 바로 실패 화면을 보인다.
     await click(getByText(document, 'button', '다시 시도'));
     expect(onRetry).toHaveBeenCalledTimes(3);
     await screen.rerender(view(failure(), onRetry, true));
     await screen.rerender(view(failure(), onRetry));
+    expect(getByText(document, 'p', '목록을 불러오지 못했습니다.')).toBeTruthy();
+  });
+
+  it('영역에 맞는 실패 문구를 받을 수 있다', async () => {
+    const onRetry = vi.fn();
+    const withMessage = (key: number, error: Error, isLoading = false) => (
+      <ListLoading
+        key={key}
+        error={error}
+        isLoading={isLoading}
+        onRetry={onRetry}
+        failureMessage="평가 결과를 불러오지 못했습니다."
+      />
+    );
+    screen = await render(withMessage(1, failure()));
+    for (let i = 0; i < 2; i += 1) {
+      await act(async () => vi.advanceTimersByTime(3000));
+      await screen.rerender(withMessage(1, failure(), true));
+      await screen.rerender(withMessage(1, failure()));
+    }
+    expect(getByText(document, 'p', '평가 결과를 불러오지 못했습니다.')).toBeTruthy();
+
+    // key가 바뀌면(다른 지원자) 실패 횟수가 이어지지 않고 새로 센다.
+    await screen.rerender(withMessage(2, failure()));
     expect(document.querySelector('[role="status"]')).not.toBeNull();
   });
 });

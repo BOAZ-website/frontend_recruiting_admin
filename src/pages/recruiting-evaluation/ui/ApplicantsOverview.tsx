@@ -35,7 +35,7 @@ interface ApplicantsOverviewProps {
   /** 제출 완료 지원자를 개인 평가 화면에서 연다. 평가할 수 있는 부문(visibleTracks)의 지원자에만 둔다. */
   onEvaluate: (applicantId: number) => void;
   /** 평가할 수 있는 부문(visibleTracksOf). 전 부문을 볼 수 없는 계정은 목록도 이 부문만 보여 준다. 요약 지표는 서버가 준 응답 전체를 센다. */
-  visibleTracks: TrackType[];
+  visibleTracks: readonly TrackType[];
   /** 전 부문 지원서를 보는 계정(차기대표진)인지. 아니면 본인 부문의 제출 완료 지원서만 보여 준다. */
   canViewAllApplicants: boolean;
   /** 요약을 본인 부문 3칸으로 줄여 보일 부문(ownSummaryTrackOf). null이면 기존 6칸이다. 표시만 가르고 집계 범위는 같다. */

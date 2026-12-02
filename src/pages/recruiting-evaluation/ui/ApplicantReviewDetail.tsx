@@ -30,6 +30,8 @@ export type ReviewDetailTab = 'review' | 'status';
 const ANSWERS_SCROLL_KEY = 'boaz_recruit_answers_scroll';
 /** 답변을 다 읽어 오기를 기다리는 최대 시간. 이 안에 저장한 위치까지 내려갈 수 없으면 맨 위에 둔다. */
 const SCROLL_RESTORE_WAIT_MS = 3_000;
+// 이동할 지원자가 없어 이전·다음 버튼이 잠겼을 때 보이는 설명.
+const NO_OTHER_APPLICANT = '이동할 다른 지원자가 없습니다';
 
 function readSavedAnswersScroll(applicantId: number): number {
   try {
@@ -208,7 +210,7 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
             disabled={p.saving || p.total <= 1}
             onClick={() => p.onNavigate('PREV')}
             aria-label="이전 지원자"
-            title="이전 지원자 (←)"
+            title={p.total <= 1 ? NO_OTHER_APPLICANT : '이전 지원자 (←)'}
           >
             <ChevronLeft size={18} aria-hidden="true" />
           </button>
@@ -217,7 +219,7 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
             disabled={p.saving || p.total <= 1}
             onClick={() => p.onNavigate('NEXT')}
             aria-label="다음 지원자"
-            title="다음 지원자 (→)"
+            title={p.total <= 1 ? NO_OTHER_APPLICANT : '다음 지원자 (→)'}
           >
             <ChevronRight size={18} aria-hidden="true" />
           </button>

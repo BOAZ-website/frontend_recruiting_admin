@@ -262,13 +262,14 @@ describe('재조회가 권한 없음(403)으로 거절될 때', () => {
     fake.listErrors = [new Error('연결 끊김')];
     await click(getByText(document, 'button', '다시 시도'));
     await waitFor(() => expect(fake.listErrors).toHaveLength(0));
-    await waitFor(() => expect(document.body.textContent).toContain('불러오는 중'));
+    // 다시 시도 뒤 한 번 실패하면 바로 실패 화면이 된다. 이때도 숨긴 표는 다시 보이지 않는다.
+    await waitFor(() => expect(document.body.textContent).toContain('목록을 불러오지 못했습니다.'));
     expect(document.querySelectorAll('tbody tr')).toHaveLength(0);
 
-    // 잠시 뒤 저절로 다시 읽어 성공하면 표가 돌아온다.
-    // 자동 재시도(3초)를 기다리므로 이 시험은 기본 제한 시간(5초)보다 넉넉히 둔다(아래 10_000).
-    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(3), 5000);
-  }, 10_000);
+    // 다시 시도해 성공하면 표가 돌아온다.
+    await click(getByText(document, 'button', '다시 시도'));
+    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(3));
+  });
 });
 
 describe('지원자 이동 키', () => {
@@ -421,7 +422,11 @@ describe('평가 중 목록에서 빠진 지원서', () => {
     await waitFor(() => expect(position()).toBe('1 / 2'));
   });
 
-  it('다시 읽기가 실패하면 앞 조회의 빠진 지원서 안내를 지운다', async () => {
+  const skippedNotice = () =>
+    [...document.querySelectorAll('[role="alert"]')].some((el) =>
+      el.textContent?.startsWith('지원서 1건(id 1)'),
+    );
+  async function renderWithSkippedAndFailingReload(error: Error) {
     fake.summaries = [
       { ...fake.summaries[0], status: 'WITHDRAWN' as never },
       ...fake.summaries.slice(1),
@@ -431,27 +436,78 @@ describe('평가 중 목록에서 빠진 지원서', () => {
     const button = await waitFor(() =>
       getBySelector(document, 'button[aria-label="지원자2 최종 평가"]'),
     );
-    const skippedNotice = () =>
-      [...document.querySelectorAll('[role="alert"]')].some((el) =>
-        el.textContent?.startsWith('지원서 1건(id 1)'),
-      );
     expect(skippedNotice()).toBe(true);
-
-    fake.listErrors = [new Error('GET 실패')];
+    fake.listErrors = [error];
     await click(button);
     await click(getByText(document, '[role="option"]', '합격'));
+  }
+
+  it('표가 남는 일시 오류 재조회 실패에서는 빠진 지원서 안내도 남는다', async () => {
+    await renderWithSkippedAndFailingReload(new Error('GET 실패'));
     await waitFor(() => getByText(document, 'button', '다시 불러오기'));
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(skippedNotice()).toBe(true);
+  });
+
+  it('403으로 목록을 숨기면 빠진 지원서 안내도 숨긴다', async () => {
+    await renderWithSkippedAndFailingReload(new ApiError(403, 'ACCESS_DENIED', ''));
+    await waitFor(() => expect(document.body.textContent).toContain('볼 수 있는 권한이 없습니다.'));
     expect(skippedNotice()).toBe(false);
+  });
+
+  it('남은 지원자가 1명이면 이전·다음 버튼이 잠기고 이유를 보인다', async () => {
+    fake.summaries = fake.summaries.map((item) =>
+      item.id === 1 ? item : { ...item, status: 'WITHDRAWN' as never },
+    );
+    sessionStorage.setItem(
+      'boaz_recruit_detail',
+      JSON.stringify({
+        recruitmentId: 3,
+        applicantId: 1,
+        tab: 'review',
+        queue: [3, 2, 1],
+        adminId: ME,
+      }),
+    );
+    await renderList();
+    await waitFor(() =>
+      expect(getBySelector(document, '.review-toolbar span').textContent?.trim()).toBe('1 / 1'),
+    );
+    for (const label of ['이전 지원자', '다음 지원자']) {
+      const button = getBySelector<HTMLButtonElement>(document, `button[aria-label="${label}"]`);
+      expect(button.disabled).toBe(true);
+      expect(button.title).toBe('이동할 다른 지원자가 없습니다');
+    }
   });
 });
 
 describe('빠진 지원서 안내의 id 범위', () => {
-  it('id는 앞 20개만 적고 나머지는 외 N건으로 줄인다', async () => {
-    const ids = Array.from({ length: 23 }, (_, index) => index + 1);
-    await render(<SkippedApplicantsNotice ids={ids} />);
-    const text = getBySelector(document, '[role="alert"]').textContent ?? '';
+  const notice = async (count: number, variant: 'list' | 'detail' = 'list') => {
+    screen = await render(
+      <SkippedApplicantsNotice
+        ids={Array.from({ length: count }, (_, index) => index + 1)}
+        variant={variant}
+      />,
+    );
+    return getBySelector(document, '[role="alert"]').textContent ?? '';
+  };
+
+  it('id는 앞 20개만 적고 나머지는 외 N건과 표시 한도로 알린다', async () => {
+    const text = await notice(23);
     expect(text).toContain('지원서 23건(id 1, 2,');
-    expect(text).toContain('19, 20 외 3건)');
+    expect(text).toContain('19, 20 외 3건, 앞 20건만 표시)');
     expect(text).not.toContain('21,');
+  });
+
+  it('경계: 정확히 20개는 외가 없고 21개는 외 1건이다', async () => {
+    expect(await notice(20)).not.toContain('외');
+    screen.unmount();
+    expect(await notice(21)).toContain('20 외 1건');
+  });
+
+  it('상세 화면에서는 이동 대상에서 뺐다고 알린다', async () => {
+    expect(await notice(1, 'detail')).toContain('이동 대상에서 뺐습니다');
+    screen.unmount();
+    expect(await notice(1)).toContain('목록에서 뺐습니다');
   });
 });

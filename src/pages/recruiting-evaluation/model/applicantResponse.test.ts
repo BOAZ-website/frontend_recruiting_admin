@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { summaryOf } from '@/test/fakeRecruitmentApi';
 
-import { checkApplicantResponses, InvalidResponseError } from './applicantResponse';
+import {
+  checkApplicantResponses,
+  InvalidResponseError,
+  skippedIdsVisibleTo,
+} from './applicantResponse';
 
 const evaluation = {
   id: 1,
@@ -14,17 +18,27 @@ const evaluation = {
   my_decision: null,
 };
 
-describe('빠진 지원서 id 범위', () => {
-  const bad = (id: number, track: string) =>
+describe('빠진 지원서의 부문별 거르기', () => {
+  const bad = (id: number, track: string | null) =>
     ({ ...summaryOf(id), status: 'WITHDRAWN', track }) as never;
+  const skipped = checkApplicantResponses(
+    [bad(1, 'ENGINEERING'), bad(2, 'ANALYSIS'), bad(3, 'UNKNOWN'), bad(4, null)],
+    [],
+  ).skipped;
 
-  it('볼 수 있는 부문이 정해지면 다른 부문 건은 알리지 않고, 부문을 모르는 건은 알린다', () => {
-    const result = checkApplicantResponses(
-      [bad(1, 'ENGINEERING'), bad(2, 'ANALYSIS'), bad(3, 'UNKNOWN')],
-      [],
-      ['ENGINEERING'],
-    );
-    expect(result.skippedIds).toEqual([1, 3]);
+  it('빠진 건의 id와 부문을 돌려주고 모르는 부문은 null로 둔다', () => {
+    expect(skipped).toEqual([
+      { id: 1, track: 'ENGINEERING' },
+      { id: 2, track: 'ANALYSIS' },
+      { id: 3, track: null },
+      { id: 4, track: null },
+    ]);
+  });
+
+  it('볼 수 있는 부문의 건과 부문을 모르는 건만 남긴다', () => {
+    expect(skippedIdsVisibleTo(skipped, ['ENGINEERING'])).toEqual([1, 3, 4]);
+    // 볼 수 있는 부문이 없으면 부문을 모르는 건만 남는다.
+    expect(skippedIdsVisibleTo(skipped, [])).toEqual([3, 4]);
   });
 });
 
@@ -42,7 +56,7 @@ describe('지원자 목록 응답 검증', () => {
       [evaluation],
     );
     expect(result.summaries).toHaveLength(3);
-    expect(result.skippedIds).toEqual([]);
+    expect(result.skipped.map((item) => item.id)).toEqual([]);
   });
 
   it('한 건의 값만 이상하면 그 건만 빼고 나머지는 남긴다', () => {
@@ -69,7 +83,10 @@ describe('지원자 목록 응답 검증', () => {
         name,
       ).toEqual([2]);
       // 서비스운영팀이 찾을 수 있게 뺀 지원서 id를 돌려준다.
-      expect(result.skippedIds, name).toEqual([1]);
+      expect(
+        result.skipped.map((item) => item.id),
+        name,
+      ).toEqual([1]);
     }
   });
 
