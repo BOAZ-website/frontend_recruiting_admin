@@ -66,12 +66,7 @@ export function ApplicantDetailModal({
         className={`evaluation-detail flex max-h-[90vh] flex-col overflow-hidden rounded-lg border border-slate-200 bg-white ${withAnswers ? 'w-min max-w-full min-w-[min(48rem,100%)]' : 'w-full max-w-[640px]'}`}
       >
         <div className="evaluation-detail-header flex items-center justify-between">
-          <h2
-            ref={titleRef}
-            id={titleId}
-            tabIndex={-1}
-            className="text-[21px] font-bold outline-none"
-          >
+          <h2 ref={titleRef} id={titleId} tabIndex={-1} className="text-[21px] font-bold">
             {displayValue(applicant.name)}
           </h2>
           <button

@@ -185,11 +185,13 @@ describe('저장 중 표시와 포커스', () => {
     expect(form().querySelector('button[type="submit"]')?.textContent).toBe('저장하기');
   });
 
-  it('저장이 끝나면 body에 빠진 포커스를 폼 안으로 되돌린다', async () => {
+  it('저장에 성공하면 body에 빠진 포커스를 입력 영역으로 되돌린다(저장 버튼은 잠김)', async () => {
     const release = await startSaving();
     expect(document.activeElement).toBe(document.body);
     release();
-    await waitFor(() => expect(form().contains(document.activeElement)).toBe(true));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(form().querySelector('.review-scroll')),
+    );
   });
 
   it('저장 중 다른 곳으로 옮긴 포커스는 건드리지 않는다', async () => {

@@ -41,6 +41,16 @@ describe('지원서 상세 창 포커스', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('제목에 포커스가 있을 때 Shift+Tab은 창 밖으로 나가지 않고 창 안 마지막 요소로 간다', async () => {
+    screen = await render(<Harness open onClose={() => {}} />);
+    expect(document.activeElement).toBe(getBySelector(document, '#applicant-detail-7'));
+    const event = await keyDown(document.activeElement!, 'Tab', { shiftKey: true });
+    expect(event.defaultPrevented).toBe(true);
+    const panel = getBySelector(document, '[role="dialog"]');
+    expect(panel.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(getBySelector(document, '#applicant-detail-7'));
+  });
+
   it('Escape·닫기 버튼 동작은 그대로다', async () => {
     let closed = 0;
     screen = await render(<Harness open onClose={() => (closed += 1)} />);

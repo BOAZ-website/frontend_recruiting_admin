@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 
 import { SelectDropdown } from '@/shared/ui/SelectDropdown';
@@ -177,24 +177,30 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
   // 개인 평가·운영진 평가 현황 제목의 이름을 누르면 인적사항을 창으로 띄운다(답변은 빼고).
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
-  // 저장 중에는 입력이 잠겨 포커스가 body로 빠진다. 저장 직전 포커스가 폼 안에 있었고 끝난 뒤에도 body에 있으면 폼으로 되돌린다.
+  // 저장 중에는 입력이 잠겨 포커스가 body로 빠진다. 저장이 시작될 때 포커스가 폼 안에 있었으면, 끝난 뒤 폼으로 되돌린다.
+  // 레이아웃 이펙트는 브라우저가 잠긴 요소의 포커스를 옮기기 전에 돌아서, 저장 시작 순간의 포커스를 읽을 수 있다.
+  // 저장을 어디서 시작했든(저장 버튼, 이동 확인 창) 같은 규칙을 쓴다. 폼 밖에서 시작한 저장은 되돌리지 않는다.
   const formRef = useRef<HTMLFormElement>(null);
   const hadFocusInFormRef = useRef(false);
   const wasSavingRef = useRef(false);
-  useEffect(() => {
-    const justFinished = wasSavingRef.current && !p.saving;
+  useLayoutEffect(() => {
+    const wasSaving = wasSavingRef.current;
     wasSavingRef.current = p.saving;
-    if (!justFinished || !hadFocusInFormRef.current) return;
+    const form = formRef.current;
+    if (p.saving && !wasSaving) {
+      hadFocusInFormRef.current = form?.contains(document.activeElement) ?? false;
+      return;
+    }
+    if (p.saving || !wasSaving || !hadFocusInFormRef.current) return;
     hadFocusInFormRef.current = false;
     const active = document.activeElement;
-    if (active && active !== document.body) return; // 사용자가 그사이 다른 곳으로 옮겼으면 건드리지 않는다.
-    const form = formRef.current;
+    // 사용자가 그사이 폼 밖 다른 곳으로 옮겼으면 건드리지 않는다. 잠긴 요소에 포커스를 남겨 두는 브라우저도 있어 폼 안이면 되돌린다.
+    if (active && active !== document.body && !form?.contains(active)) return;
+    // 저장에 성공하면 저장 버튼이 잠기므로(변경 없음) 입력 영역으로 보낸다. 화면이 맨 위로 튀지 않게 스크롤은 하지 않는다.
     const target =
       form?.querySelector<HTMLElement>('button[type="submit"]:not(:disabled)') ??
-      form?.querySelector<HTMLElement>(
-        'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled)',
-      );
-    target?.focus();
+      form?.querySelector<HTMLElement>('.review-scroll');
+    target?.focus({ preventScroll: true });
   }, [p.saving]);
 
   // 내 평가를 읽는 중·실패했거나 저장 중이면 입력을 잠근다(저장 중 값이 바뀌어 다른 값이 저장되지 않게).
@@ -302,13 +308,11 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
             aria-busy={p.saving}
             onSubmit={(e) => {
               e.preventDefault();
-              hadFocusInFormRef.current =
-                formRef.current?.contains(document.activeElement) ?? false;
               p.onSave();
             }}
           >
             <div
-              className={`review-scroll ${p.saving ? 'opacity-60' : ''}`}
+              className={`review-scroll ${p.saving ? 'opacity-70' : ''}`}
               tabIndex={0}
               aria-label="개인 평가 입력"
             >

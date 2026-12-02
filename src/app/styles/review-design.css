@@ -5,13 +5,13 @@
   color: #303236;
   font-size: 14px;
 }
-/* 붉은 글자 클래스는 빼서 붉은 색이 보이게 한다. 현재 평가 화면에는 해당 요소가 없으며, 앞으로 붉은 글자 클래스를 쓸 때를 대비한 것이다. 빠진 지원서 경고 상자(SkippedApplicantsNotice)의 amber 글자도 뺀다. :where로 감싸 선택자 우선순위는 그대로 둔다. */
+/* 붉은 글자 클래스는 빼서 붉은 색이 보이게 한다. 현재 평가 화면에는 해당 요소가 없으며, 앞으로 붉은 글자 클래스를 쓸 때를 대비한 것이다. 색을 지켜야 하는 요소(빠진 지원서 경고 상자 등)는 data-keep-color를 붙여 뺀다. :where로 감싸 선택자 우선순위는 그대로 둔다. */
 .evaluation-page
   [class*='text-']:not(
     :where(
       [class*='text-red-'],
       [class*='text-rose-'],
-      [class*='text-amber-'],
+      [data-keep-color],
       .review-field-error,
       [data-error]
     )

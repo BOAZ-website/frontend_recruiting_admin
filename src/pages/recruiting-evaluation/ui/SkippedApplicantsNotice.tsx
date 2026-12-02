@@ -15,6 +15,7 @@ export function SkippedApplicantsNotice({ ids, variant }: SkippedApplicantsNotic
     // 값이 이상한 지원서는 목록에서 빼고 그린다. 평가에서 조용히 빠진 채 마감되지 않게 id를 적어 알린다.
     <p
       role="alert"
+      data-keep-color
       className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
     >
       지원서 {ids.length}건(id {ids.slice(0, MAX_LISTED_IDS).join(', ')}
