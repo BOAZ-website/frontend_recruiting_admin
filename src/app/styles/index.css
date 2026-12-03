@@ -16,3 +16,7 @@
 tr:focus-visible {
   outline-offset: -2px;
 }
+/* "다시 시도" 뒤 화면 읽기 프로그램용으로 포커스를 받는 로딩 표시는 화면 전체 크기라 테두리를 그리지 않는다. */
+[role='status'][tabindex='-1']:focus-visible {
+  outline: none !important;
+}

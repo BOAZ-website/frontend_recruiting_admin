@@ -38,6 +38,19 @@ describe('다시 시도 뒤 로딩 표시', () => {
     expect(status).not.toBeNull();
     expect(document.activeElement).toBe(status);
   });
+
+  it('다시 시도 → 실패 → 다시 시도에서도 로딩 표시가 다시 포커스를 받는다', async () => {
+    const onRetry = vi.fn();
+    const notFound = () => new ApiError(404, 'NOT_FOUND', '');
+    screen = await render(view(notFound(), onRetry));
+    await click(getByText(document, 'button', '다시 시도'));
+    await screen.rerender(view(null, onRetry, true));
+    await screen.rerender(view(notFound(), onRetry));
+    await click(getByText(document, 'button', '다시 시도'));
+    await screen.rerender(view(null, onRetry, true));
+
+    expect(document.activeElement).toBe(document.querySelector('[role="status"]'));
+  });
 });
 
 describe('목록 불러오기 연속 실패', () => {

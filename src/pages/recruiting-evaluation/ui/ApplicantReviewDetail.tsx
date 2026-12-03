@@ -204,7 +204,7 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
       const current = document.activeElement;
       if (current && current !== document.body && current !== navButton) return;
       // 버튼이 여전히 잠겨 있으면(지원자가 하나뿐 등) 입력 영역으로 보낸다.
-      if (!navButton.matches(':disabled')) {
+      if (navButton.isConnected && !navButton.matches(':disabled')) {
         navButton.focus({ preventScroll: true });
         return;
       }

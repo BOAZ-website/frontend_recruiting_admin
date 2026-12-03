@@ -402,8 +402,9 @@ export default function App() {
       <div
         role="status"
         tabIndex={-1}
+        key={restoreAttempt}
         ref={restoreAttempt > 0 ? focusOnAttach : undefined}
-        className="flex h-full items-center justify-center text-sm text-slate-500 outline-none"
+        className="flex h-full items-center justify-center text-sm text-slate-500"
       >
         불러오는 중…
       </div>
