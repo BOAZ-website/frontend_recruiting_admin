@@ -68,7 +68,8 @@ const COLUMN_WEIGHTS: Record<string, number> = {
 /**
  * 전체 지원 현황(EVL-APP). 지원서 목록과 지원서 상세를 보여 준다.
  * 요약 지표는 서버가 이 계정에 준 응답 전체로 센다(본인 부문 계정은 본인 부문만 받는다). 목록은 전 부문 계정이면 임시저장(DRAFT)을 포함한 모든 지원서를,
- * 그 밖의 계정은 본인 부문의 지원서를 제출 완료·임시저장 모두 보여 준다. 제출 상태·부문 필터는 모든 계정에 보인다.
+ * 그 밖의 계정은 본인 부문의 지원서를 제출 완료·임시저장 모두 보여 준다. 제출 상태·부문 필터는 모든 계정에 보이고,
+ * 부문 필터의 선택지는 볼 수 있는 부문만 둔다. 임시저장 지원서도 상세에서 답변을 보여 주고 평가 버튼만 두지 않는다.
  */
 export function ApplicantsOverview({
   fetchApplicants,
@@ -92,6 +93,12 @@ export function ApplicantsOverview({
         (applicant) => applicant.track !== null && visibleTracks.includes(applicant.track),
       );
   const rows = filterApplicants(applicants, query);
+  // 부문 필터는 전 부문 계정이면 모든 부문을, 그 밖의 계정이면 '전체'와 볼 수 있는 부문만 고르게 한다.
+  const trackFilterOptions = canViewAllApplicants
+    ? TRACK_FILTER_OPTIONS
+    : TRACK_FILTER_OPTIONS.filter(
+        (option) => option.value === 'ALL' || visibleTracks.includes(option.value),
+      );
   const isFirstLoad = list.isLoading && !list.data;
   // 요약 통계는 서버가 준 응답 전체(임시저장, 부문이 비어 있는 임시저장 포함)로 센다. 본인 부문 계정에게는 본인 부문 수다.
   const summary = summarizeApplicants(allApplicants);
@@ -180,7 +187,7 @@ export function ApplicantsOverview({
               ariaLabel="부문 필터"
               title="부문"
               value={query.track}
-              options={TRACK_FILTER_OPTIONS}
+              options={trackFilterOptions}
               onChange={(track) => updateQuery({ track })}
             />
             <FilterDropdown

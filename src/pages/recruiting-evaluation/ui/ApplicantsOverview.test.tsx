@@ -57,6 +57,9 @@ async function renderOverview(viewer: AuthSession) {
 const rowNames = () =>
   [...document.querySelectorAll('tbody tr')].map((row) => row.getAttribute('aria-label'));
 
+const optionLabels = () =>
+  [...document.querySelectorAll('[role="option"]')].map((option) => option.textContent?.trim());
+
 async function pick(filterLabel: string, optionLabel: string) {
   await click(getBySelector(document, `button[aria-label="${filterLabel}"]`));
   await click(getByText(document, '[role="option"]', optionLabel));
@@ -75,9 +78,27 @@ describe('#51 본인 부문 계정의 전체 지원 현황', () => {
     expect(rowNames()).toEqual(['지원자2 지원서 상세']);
   });
 
-  it('임시저장 상세에는 평가 버튼이 없고, 같은 부문 제출 완료에는 있다', async () => {
+  it('부문 필터에는 전체와 본인 부문만 있다', async () => {
+    await renderOverview(ownTrackAccount);
+    await click(getBySelector(document, 'button[aria-label="부문 필터"]'));
+    expect(optionLabels()).toEqual(['전체', '엔지니어링']);
+  });
+
+  it('임시저장 상세에도 답변을 보이고 평가 버튼만 없으며, 같은 부문 제출 완료에는 버튼이 있다', async () => {
+    fake.answers.set(2, [
+      {
+        question_id: 1,
+        label: null,
+        category: 'COMMON',
+        type: 'TEXT',
+        content: '지원 동기',
+        order_num: 1,
+        answer: '작성 중인 답변',
+      },
+    ]);
     await renderOverview(ownTrackAccount);
     await click(getBySelector(document, 'tr[aria-label="지원자2 지원서 상세"]'));
+    await waitFor(() => expect(document.body.textContent).toContain('작성 중인 답변'));
     expect(() => getByText(document, 'button', '평가 →')).toThrow();
     await click(getBySelector(document, 'button[aria-label="지원서 상세 닫기"]'));
     await click(getBySelector(document, 'tr[aria-label="지원자1 지원서 상세"]'));
@@ -89,5 +110,11 @@ describe('#51 차기대표진 전체 지원 현황(회귀 방지)', () => {
   it('부문을 고르지 않은 임시저장까지 전 부문을 그대로 보인다', async () => {
     await renderOverview(nextLeader);
     expect(rowNames()).toHaveLength(5);
+  });
+
+  it('부문 필터에 모든 부문이 있다', async () => {
+    await renderOverview(nextLeader);
+    await click(getBySelector(document, 'button[aria-label="부문 필터"]'));
+    expect(optionLabels()).toEqual(['전체', 'AI', '시각화', '엔지니어링']);
   });
 });
