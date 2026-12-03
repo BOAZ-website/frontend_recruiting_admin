@@ -315,6 +315,7 @@ export function EvaluationManagePage({
           '저장하지 않은 입력을 복구했습니다. 저장해야 반영됩니다.',
           'success',
           'my-evaluation',
+          app.id,
         );
     } catch (error) {
       if (requestId !== openRequestRef.current) return;
