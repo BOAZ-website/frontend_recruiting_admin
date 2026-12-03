@@ -133,6 +133,9 @@ function BrandText() {
   );
 }
 
+// 요소가 화면에 붙을 때 한 번만 포커스를 받는다(autoFocus는 입력 요소에서만 동작한다).
+const focusOnAttach = (element: HTMLElement | null) => element?.focus();
+
 /** 서류 평가 전용 관리자 화면. 로그인 → 모집 공고 선택 → 전체 지원 현황·부문별 서류 평가. */
 export default function App() {
   // undefined: 새로고침 뒤 로그인 상태를 되살리는 중, null: 로그인 전.
@@ -395,7 +398,13 @@ export default function App() {
   }
   if (session === undefined) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-slate-500">
+      // 로그인 확인 "다시 시도" 뒤에는 버튼이 사라져 포커스가 body로 빠지므로, 이 표시로 옮겨 화면 읽기 프로그램이 상태를 읽게 한다.
+      <div
+        role="status"
+        tabIndex={-1}
+        ref={restoreAttempt > 0 ? focusOnAttach : undefined}
+        className="flex h-full items-center justify-center text-sm text-slate-500 outline-none"
+      >
         불러오는 중…
       </div>
     );

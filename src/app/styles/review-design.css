@@ -948,17 +948,18 @@
 }
 /* 서류 평가 표: 짧은 값 열은 좁게, 학교·전공이 남는 너비를 나눠 쓴다. 넓은 화면에서 가로 스크롤이 생기지 않는 최소 너비.
    열: 이름·학교·전공·학기·졸업 예정·합격·보류·불합·총점수·개인 평가·최종 평가·열기(>) */
-/* 서류 평가 표는 열마다 기준 너비(합계 1084px)를 두고, 화면이 넓으면 모든 열이 같은 비율로 함께 넓어진다.
+/* 서류 평가 표는 열마다 기준 너비(합계 1108px)를 두고, 화면이 넓으면 모든 열이 같은 비율로 함께 넓어진다.
    기준 합보다 좁으면 줄이지 않고 표 안에서 옆으로 스크롤한다. */
 .evaluation-scale .review-eval-table {
   width: 100%;
-  min-width: calc(67.75 * var(--u));
+  min-width: calc(69.25 * var(--u));
 }
 .evaluation-scale .review-eval-table col:is(:nth-child(2), :nth-child(3)) {
   width: calc(10 * var(--u)) !important;
 }
+/* 이름 칸: 6글자 이름이 잘리지 않는 폭(전체 지원 현황 표의 이름 칸과 같다). */
 .evaluation-scale .review-eval-table col:nth-child(1) {
-  width: calc(5.5 * var(--u)) !important;
+  width: calc(7 * var(--u)) !important;
 }
 .evaluation-scale .review-eval-table col:nth-child(4) {
   width: calc(4 * var(--u)) !important;

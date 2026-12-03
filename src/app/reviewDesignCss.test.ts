@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import myList from '../pages/recruiting-evaluation/ui/MyEvaluationList.tsx?raw';
+import managePage from '../pages/recruiting-evaluation/ui/EvaluationManagePage.tsx?raw';
 import overview from '../pages/recruiting-evaluation/ui/ApplicantsOverview.tsx?raw';
 
 const css = readFileSync(new URL('./styles/review-design.css', import.meta.url), 'utf8');
@@ -27,5 +28,17 @@ describe('서류 평가 화면 덮어쓰기 예외', () => {
       expect(source).toContain('className="px-4 font-semibold truncate"');
       expect(source).toContain('title={applicant.name ?? undefined}');
     }
+  });
+
+  it('서류 평가 표 이름 칸은 6글자 이름이 들어가는 7단위(112px) 폭이고, 표 최소 너비가 그만큼 늘어난다', () => {
+    expect(css).toMatch(
+      /review-eval-table col:nth-child\(1\) \{\s*width: calc\(7 \* var\(--u\)\) !important;/,
+    );
+    expect(css).toMatch(/review-eval-table \{[^}]*min-width: calc\(69\.25 \* var\(--u\)\);/);
+  });
+
+  it('빠진 지원서 안내가 있어도 상세가 안내를 뺀 높이에 맞도록 세로 flex로 묶는다', () => {
+    expect(managePage).toContain('<div className="flex h-full flex-col">');
+    expect(managePage).toContain('<div className="mb-3 shrink-0">');
   });
 });

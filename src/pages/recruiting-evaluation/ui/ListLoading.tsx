@@ -10,6 +10,9 @@ const RETRY_DELAY_MS = 3_000;
 // 이만큼 연속으로 실패하면 스피너로 계속 기다리게 두지 않고 실패 안내와 다시 시도 버튼을 보인다.
 const MAX_AUTO_RETRY_FAILURES = 3;
 
+// 요소가 화면에 붙을 때 한 번만 포커스를 받는다(autoFocus는 입력 요소에서만 동작한다).
+const focusOnAttach = (element: HTMLElement | null) => element?.focus();
+
 interface ListLoadingProps {
   /** 마지막 읽기의 오류. 다시 시도해도 안 되는 403·404는 안내를 보이고 멈추며, 나머지는 잠시 뒤 저절로 다시 읽다가 연속 3번 실패하면 멈춘다. */
   error: Error | null;
@@ -97,6 +100,8 @@ export function ListLoading({
   } else if (error === null && failures.count > 0) {
     setFailures({ error: null, count: 0 });
   }
+  // 다시 시도를 누르면 버튼이 사라져 포커스가 body로 빠지므로, 이어서 나오는 로딩 표시로 포커스를 옮겨 화면 읽기 프로그램이 상태를 읽게 한다.
+  const [retried, setRetried] = useState(false);
   const exhausted = failures.count >= MAX_AUTO_RETRY_FAILURES;
   const permanentMessage = hasError
     ? (permanentErrorMessageOf(error) ?? (exhausted ? failureMessage : null))
@@ -120,6 +125,7 @@ export function ListLoading({
           onClick={() => {
             // 다시 시도 뒤에는 한 번만 실패해도 바로 실패 화면을 보인다. 사용자가 이미 기다린 뒤라 또 스피너로 돌리지 않는다.
             setFailures({ error, count: MAX_AUTO_RETRY_FAILURES - 1 });
+            setRetried(true);
             onRetry();
           }}
           data-keep-color
@@ -134,7 +140,9 @@ export function ListLoading({
   return (
     <div
       role="status"
-      className={`flex ${minHeightClassName} flex-col items-center justify-center gap-3`}
+      tabIndex={-1}
+      ref={retried ? focusOnAttach : undefined}
+      className={`flex ${minHeightClassName} flex-col items-center justify-center gap-3 outline-none`}
     >
       <LoaderCircle size={28} className="animate-spin text-slate-400" aria-hidden="true" />
       <p className="text-sm text-slate-500">{message}</p>

@@ -545,9 +545,10 @@ export function EvaluationManagePage({
   const toastNode = <Toast toast={toast} onClose={() => setToast(null)} />;
   if (selectedApplicant)
     return (
-      <>
+      // 상세 루트가 height:100%라 안내를 형제로 두면 그 높이만큼 main이 스크롤된다. 세로 flex로 묶어 안내를 뺀 나머지에 상세를 맞춘다.
+      <div className="flex h-full flex-col">
         {skippedApplicantIds.length > 0 && (
-          <div className="mb-3">
+          <div className="mb-3 shrink-0">
             <SkippedApplicantsNotice ids={skippedApplicantIds} variant="detail" />
           </div>
         )}
@@ -607,7 +608,7 @@ export function EvaluationManagePage({
           total={navigableQueue.length}
         />
         {toastNode}
-      </>
+      </div>
     );
   return (
     // evaluation-scale: 서류 평가 관리 화면 공통 크기·여백 규칙(review-design.css 맨 아래, docs/screens/03-evaluation-layout.md)

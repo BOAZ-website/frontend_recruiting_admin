@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { restoreSession } from '@/entities/auth/api/authApi';
 import type { AuthSession } from '@/entities/auth/model/types';
 import { fetchRecruitments } from '@/entities/recruitment/api/recruitmentApi';
 import {
@@ -8,7 +9,7 @@ import {
   RECOVERED_DRAFTS_KEY,
 } from '@/pages/recruiting-evaluation/model/draftRecovery';
 import { getAccessToken, setAccessToken } from '@/shared/api/client';
-import { click, getByText, render, type Rendered, waitFor } from '@/test/dom';
+import { click, getBySelector, getByText, render, type Rendered, waitFor } from '@/test/dom';
 
 import App from './App';
 
@@ -153,5 +154,18 @@ describe('App 계정별 처리', () => {
     await click(getByText(document, 'button', '로그인 화면으로'));
     expect(getAccessToken()).toBeNull();
     expect(document.body.textContent).not.toContain('로그인 상태를 확인하지 못했습니다.');
+  });
+
+  it('로그인 확인 "다시 시도" 뒤 "불러오는 중…"은 role="status"이고 포커스를 받는다', async () => {
+    restored.failed = true;
+    screen = await render(<App />);
+    await waitFor(() => getByText(document, 'p', '네트워크 연결을 확인한 뒤 다시 시도해 주세요.'));
+    // 다시 시도 뒤 확인이 끝나지 않는 상태를 만든다.
+    vi.mocked(restoreSession).mockImplementationOnce(() => new Promise(() => {}));
+    await click(getByText(document, 'button', '다시 시도'));
+
+    const status = getBySelector(document, '[role="status"]');
+    expect(status.textContent).toBe('불러오는 중…');
+    expect(document.activeElement).toBe(status);
   });
 });

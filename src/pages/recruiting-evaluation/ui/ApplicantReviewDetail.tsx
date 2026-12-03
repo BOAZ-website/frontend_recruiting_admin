@@ -183,15 +183,34 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const hadFocusInFormRef = useRef(false);
   const wasSavingRef = useRef(false);
+  // 이전·다음 버튼을 눌러 시작한 저장(이동 확인 창의 "저장 후 이동")은 버튼이 잠겨 포커스가 body로 빠지므로, 끝나면 그 버튼으로 되돌린다.
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const navButtonRef = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const wasSaving = wasSavingRef.current;
     wasSavingRef.current = p.saving;
     const form = formRef.current;
     if (p.saving && !wasSaving) {
       hadFocusInFormRef.current = form?.contains(document.activeElement) ?? false;
+      const active = document.activeElement;
+      navButtonRef.current =
+        active instanceof HTMLElement && toolbarRef.current?.contains(active) ? active : null;
       return;
     }
-    if (p.saving || !wasSaving || !hadFocusInFormRef.current) return;
+    if (p.saving || !wasSaving) return;
+    const navButton = navButtonRef.current;
+    navButtonRef.current = null;
+    if (navButton) {
+      const current = document.activeElement;
+      if (current && current !== document.body && current !== navButton) return;
+      // 버튼이 여전히 잠겨 있으면(지원자가 하나뿐 등) 입력 영역으로 보낸다.
+      if (!navButton.matches(':disabled')) {
+        navButton.focus({ preventScroll: true });
+        return;
+      }
+      hadFocusInFormRef.current = true;
+    }
+    if (!hadFocusInFormRef.current) return;
     hadFocusInFormRef.current = false;
     const active = document.activeElement;
     // 사용자가 그사이 폼 밖 다른 곳으로 옮겼으면 건드리지 않는다. 잠긴 요소에 포커스를 남겨 두는 브라우저도 있어 폼 안이면 되돌린다.
@@ -227,7 +246,7 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
           // 저장 중에는 이전·다음·목록 버튼처럼 탭도 잠근다(R-09).
           disabled={p.saving}
         />
-        <div className="review-toolbar">
+        <div ref={toolbarRef} className="review-toolbar">
           <span>
             {p.position} / {p.total}
           </span>

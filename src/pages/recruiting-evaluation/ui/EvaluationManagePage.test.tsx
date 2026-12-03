@@ -206,6 +206,29 @@ describe('저장 중 표시와 포커스', () => {
   });
 });
 
+describe('저장 뒤 이동의 포커스', () => {
+  it('"저장 후 이동"으로 다음 지원자에 가면 포커스가 잠겼던 다음 버튼으로 돌아온다', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let release = () => {};
+    fake.saveGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await openApplicant(1);
+    await typeInto(memoField(), '새 메모');
+    const next = getBySelector<HTMLButtonElement>(document, 'button[aria-label="다음 지원자"]');
+    next.focus();
+    await click(next);
+    await waitFor(() => expect(fake.saved).toHaveLength(1));
+    // 브라우저는 잠긴 버튼의 포커스를 body로 보낸다. jsdom은 그러지 않아 직접 흉내 낸다.
+    document.body.tabIndex = -1;
+    document.body.focus();
+    document.body.removeAttribute('tabindex');
+
+    release();
+    await waitFor(() => expect(document.activeElement).toBe(next));
+  });
+});
+
 describe('입력 길이와 저장 실패', () => {
   const over = '가'.repeat(20_001);
 
@@ -559,6 +582,13 @@ describe('빠진 지원서 안내의 id 범위', () => {
     expect(await notice(20)).not.toContain('외');
     screen.unmount();
     expect(await notice(21)).toContain('20 외 1건');
+  });
+
+  it('상세 안내는 마감 경고를 덧붙이되 1280px 한 줄에 들어갈 만큼 짧다', async () => {
+    const text = await notice(3, 'detail');
+    expect(text).toContain('해결 전에는 서류 평가를 마감하지 마세요.');
+    // 본문 폭(약 970px)에 14px 글자로 한 줄에 들어가는 문자 수 안쪽이어야 한다.
+    expect(text.length).toBeLessThan(75);
   });
 
   it('상세 화면에서는 이동 대상에서 뺐다고 알린다', async () => {

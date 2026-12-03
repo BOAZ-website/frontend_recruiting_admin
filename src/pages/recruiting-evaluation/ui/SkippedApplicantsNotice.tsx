@@ -18,6 +18,7 @@ export function SkippedApplicantsNotice({ ids, variant }: SkippedApplicantsNotic
     return (
       <p role="alert" data-keep-color className={boxClassName}>
         목록에 없는 지원서 {ids.length}건은 이동 대상에서 뺐습니다. id는 지원자 목록에서 확인하세요.
+        해결 전에는 서류 평가를 마감하지 마세요.
       </p>
     );
   }

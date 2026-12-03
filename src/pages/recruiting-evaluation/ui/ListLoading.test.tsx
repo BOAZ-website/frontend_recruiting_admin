@@ -27,6 +27,19 @@ describe('목록 실패 화면 다시 시도 버튼', () => {
   });
 });
 
+describe('다시 시도 뒤 로딩 표시', () => {
+  it('다시 시도를 누르면 role="status" 로딩 표시가 포커스를 받는다', async () => {
+    const onRetry = vi.fn();
+    screen = await render(view(new ApiError(404, 'NOT_FOUND', ''), onRetry));
+    await click(getByText(document, 'button', '다시 시도'));
+    await screen.rerender(view(new ApiError(404, 'NOT_FOUND', ''), onRetry, true));
+
+    const status = document.querySelector<HTMLElement>('[role="status"]');
+    expect(status).not.toBeNull();
+    expect(document.activeElement).toBe(status);
+  });
+});
+
 describe('목록 불러오기 연속 실패', () => {
   it('3초 뒤 저절로 다시 읽다가 연속 3번 실패하면 안내와 다시 시도 버튼을 보이고 멈춘다', async () => {
     const onRetry = vi.fn();
