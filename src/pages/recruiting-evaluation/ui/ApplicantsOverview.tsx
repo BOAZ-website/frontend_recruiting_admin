@@ -68,7 +68,7 @@ const COLUMN_WEIGHTS: Record<string, number> = {
 /**
  * 전체 지원 현황(EVL-APP). 지원서 목록과 지원서 상세를 보여 준다.
  * 요약 지표는 서버가 이 계정에 준 응답 전체로 센다(본인 부문 계정은 본인 부문만 받는다). 목록은 전 부문 계정이면 임시저장(DRAFT)을 포함한 모든 지원서를,
- * 그 밖의 계정은 본인 부문의 제출 완료 지원서만 보여 준다.
+ * 그 밖의 계정은 본인 부문의 지원서를 제출 완료·임시저장 모두 보여 준다. 제출 상태·부문 필터는 모든 계정에 보인다.
  */
 export function ApplicantsOverview({
   fetchApplicants,
@@ -84,14 +84,12 @@ export function ApplicantsOverview({
 
   // 서버는 계정 범위의 지원서만 돌려준다. 본인 부문 계정은 본인 부문(임시저장 포함), 차기대표진은 전 부문이다(V-15).
   const allApplicants = list.data ?? [];
-  // 목록은 전 부문 계정이면 전부, 그 밖의 계정이면 본인 부문의 제출 완료만 보여 준다.
+  // 목록은 전 부문 계정이면 전부, 그 밖의 계정이면 본인 부문 지원서(제출 완료·임시저장)를 보여 준다.
+  // 부문 조건은 서버 범위와 같지만, 서버 규칙이 바뀌어도 다른 부문이 섞이지 않게 화면에서도 거른다.
   const applicants = canViewAllApplicants
     ? allApplicants
     : allApplicants.filter(
-        (applicant) =>
-          applicant.status === 'SUBMITTED' &&
-          applicant.track !== null &&
-          visibleTracks.includes(applicant.track),
+        (applicant) => applicant.track !== null && visibleTracks.includes(applicant.track),
       );
   const rows = filterApplicants(applicants, query);
   const isFirstLoad = list.isLoading && !list.data;
@@ -171,24 +169,20 @@ export function ApplicantsOverview({
       <section aria-label="지원자 목록">
         <div className="review-list-toolbar flex flex-wrap items-center justify-end gap-3 pb-3">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            {canViewAllApplicants && (
-              <>
-                <FilterDropdown
-                  ariaLabel="제출 상태 필터"
-                  title="전체"
-                  value={query.status}
-                  options={STATUS_FILTER_OPTIONS}
-                  onChange={(status) => updateQuery({ status })}
-                />
-                <FilterDropdown
-                  ariaLabel="부문 필터"
-                  title="부문"
-                  value={query.track}
-                  options={TRACK_FILTER_OPTIONS}
-                  onChange={(track) => updateQuery({ track })}
-                />
-              </>
-            )}
+            <FilterDropdown
+              ariaLabel="제출 상태 필터"
+              title="전체"
+              value={query.status}
+              options={STATUS_FILTER_OPTIONS}
+              onChange={(status) => updateQuery({ status })}
+            />
+            <FilterDropdown
+              ariaLabel="부문 필터"
+              title="부문"
+              value={query.track}
+              options={TRACK_FILTER_OPTIONS}
+              onChange={(track) => updateQuery({ track })}
+            />
             <FilterDropdown
               ariaLabel="정렬"
               title={APPLICANT_SORT_LABELS.SUBMITTED_DESC}
