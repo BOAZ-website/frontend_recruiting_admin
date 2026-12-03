@@ -161,7 +161,9 @@ export function EvaluationManagePage({
   const savingRef = useRef<Promise<boolean> | null>(null);
   // 운영진 평가 현황에서 본인 행 편집을 시작하기 직전의 초안. 행 편집을 취소하면 저장값이 아니라 이 값으로 돌린다(R-01).
   const rowEditBaseRef = useRef<MyEvaluationDraft | null>(null);
-  const [toast, setToast] = useState<(ToastMessage & { source: ToastSource }) | null>(null);
+  const [toast, setToast] = useState<
+    (ToastMessage & { source: ToastSource; applicantId: number }) | null
+  >(null);
   const isDraftDirty = selectedApplicant !== null && isDraftChanged(draft, savedDraft);
   const draftErrors = showDraftErrors ? validateMyEvaluation(draft) : {};
   // 내 평가(REC-ADMIN-16)를 읽는 중인지와 실패 오류. 늦게 온 옛 응답은 openRequestRef로 버린다.
@@ -251,13 +253,27 @@ export function EvaluationManagePage({
   }, [isDraftDirty]);
 
   // 실패 알림은 직접 닫을 때까지 남긴다. 다른 저장(내 평가·최종 판정)의 성공 알림이 덮어쓰면 실패를 놓치므로 그때는 성공 알림을 띄우지 않는다.
-  // 같은 저장을 다시 시도해 성공하면 실패가 풀린 것이므로 성공 알림으로 바꾼다.
-  const showToast = (message: string, tone: ToastMessage['tone'], source: ToastSource) =>
+  // 같은 저장을 같은 지원자에게 다시 시도해 성공하면 실패가 풀린 것이므로 성공 알림으로 바꾼다.
+  // 다른 지원자의 성공은 실패가 풀린 것이 아니므로 실패를 남긴다.
+  const showToast = (
+    message: string,
+    tone: ToastMessage['tone'],
+    source: ToastSource,
+    applicantId: number,
+  ) =>
     setToast((prev) =>
-      tone === 'success' && prev?.tone === 'error' && prev.source !== source
+      tone === 'success' &&
+      prev?.tone === 'error' &&
+      (prev.source !== source || prev.applicantId !== applicantId)
         ? prev
-        : { id: Date.now(), message, tone, source },
+        : { id: Date.now(), message, tone, source, applicantId },
     );
+  // 화면을 옮길 때 알림을 정리한다. 성공 알림만 닫고 실패 알림은 남긴다.
+  const keepFailureToast = <T extends { tone: ToastMessage['tone'] }>(prev: T | null) =>
+    prev?.tone === 'error' ? prev : null;
+  // 실패 알림은 다른 지원자를 보는 동안에도 남으므로, 지금 보는 지원자의 실패로 오해하지 않게 누구의 저장인지 앞에 적는다.
+  const failureMessageOf = (applicant: ApplicantEvaluationDto, message: string) =>
+    `${applicant.name || `지원서 id ${applicant.id}`}: ${message}`;
 
   // 평가 화면을 열고 내 평가(REC-ADMIN-16)를 읽어 폼을 채운다. 없으면(null) 빈 폼으로 둔다.
   async function handleOpenModal(
@@ -266,8 +282,9 @@ export function EvaluationManagePage({
     queueIds: number[],
   ) {
     const requestId = ++openRequestRef.current;
-    // 앞 지원자의 알림(저장 완료 등)이 다음 지원자 화면에 남으면 헷갈리므로 닫는다.
-    setToast(null);
+    // 앞 지원자의 저장 완료 알림은 다음 지원자 화면에 남으면 헷갈리므로 닫는다. 실패 알림은 지원자 이름이 붙어 있고,
+    // 닫으면 여러 지원자를 연달아 평가할 때 앞선 실패를 놓치므로 직접 닫거나 같은 저장이 성공할 때까지 남긴다.
+    setToast(keepFailureToast);
     setSelectedApplicant(app);
     setModalTab(tab);
     setReviewQueue(queueIds);
@@ -473,7 +490,7 @@ export function EvaluationManagePage({
       // 저장 완료 알림은 같은 지원자를 보고 있거나 목록으로 돌아갔을 때만 띄운다(다른 지원자 화면에서는 헷갈린다).
       const isSameDetail = requestId === openRequestRef.current;
       if (isSameDetail || !isDetailOpenRef.current)
-        showToast('평가가 저장되었습니다.', 'success', 'my-evaluation');
+        showToast('평가가 저장되었습니다.', 'success', 'my-evaluation', applicant.id);
       setStatusRefreshKey((key) => key + 1);
       if (!isSameDetail) return false;
       setSelectedApplicant(updatedApplicant);
@@ -487,7 +504,12 @@ export function EvaluationManagePage({
     } catch (error) {
       // 서버 저장 실패는 토스트로 알린다(C-05). 입력은 그대로 두고 같은 저장 버튼으로 다시 시도한다.
       const notice = saveFailureNoticeOf(error, applicant.status);
-      showToast(notice.message, 'error', 'my-evaluation');
+      showToast(
+        failureMessageOf(applicant, notice.message),
+        'error',
+        'my-evaluation',
+        applicant.id,
+      );
       if (notice.leave && requestId === openRequestRef.current) setSelectedApplicant(null);
       return false;
     } finally {
@@ -503,11 +525,16 @@ export function EvaluationManagePage({
   ): Promise<boolean> {
     try {
       await updateFinalDecision(applicant.id, decision);
-      showToast(FINAL_DECISION_SAVED_MESSAGE, 'success', 'final-decision');
+      showToast(FINAL_DECISION_SAVED_MESSAGE, 'success', 'final-decision', applicant.id);
       return true;
     } catch (error) {
       const notice = finalDecisionFailureNoticeOf(error, applicant.status);
-      showToast(notice.message, 'error', 'final-decision');
+      showToast(
+        failureMessageOf(applicant, notice.message),
+        'error',
+        'final-decision',
+        applicant.id,
+      );
       return false;
     }
   }
@@ -523,8 +550,8 @@ export function EvaluationManagePage({
           onTabChange={(tab) => {
             // 저장 중에는 탭을 옮기지 않는다(R-09). 버튼도 잠기지만 같은 렌더에 연달아 누른 경우까지 막는다.
             if (savingRef.current) return;
-            // 개인 평가·운영진 평가 현황을 오가면 앞 화면의 알림(저장 완료 등)은 닫는다.
-            setToast(null);
+            // 개인 평가·운영진 평가 현황을 오가면 앞 화면의 저장 완료 알림은 닫는다. 실패 알림은 남긴다.
+            setToast(keepFailureToast);
             setModalTab(tab);
           }}
           fetchAnswers={fetchAnswers}
