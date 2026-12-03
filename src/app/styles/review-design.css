@@ -52,8 +52,9 @@
   outline: 2px solid #475569 !important;
   outline-offset: 1px;
 }
-/* 스크롤 상자 안 textarea는 바깥으로 나가는 윤곽선이 잘리므로 안쪽으로 그린다. */
-.evaluation-page .review-scroll textarea:focus-visible {
+/* 스크롤 상자 자신과 그 안 textarea·버튼(판정 버튼 등)은 바깥으로 나가는 윤곽선이 잘리므로 안쪽으로 그린다. */
+.evaluation-page .review-scroll:focus-visible,
+.evaluation-page .review-scroll :is(textarea, button):focus-visible {
   outline-offset: -2px;
 }
 .evaluation-page input[type='range'] {
@@ -76,7 +77,7 @@
   background: #f1f5f9 !important;
   color: #020617 !important;
 }
-/* 가리킨(키보드·호버) 항목은 흰 바탕과 구분되는 배경으로 보이고, 윤곽선은 항목의 outline 클래스가 그린다. 선택 항목은 굵은 글씨와 체크 표시로 구분한다. */
+/* 가리킨(키보드·호버) 항목은 흰 바탕과 구분되는 배경으로 보이고, 윤곽선은 항목의 outline 클래스가 그린다. 선택 항목은 굵은 글씨로 구분한다(필터 드롭다운은 체크 표시도 둔다). */
 .evaluation-page [role='option'][data-active='true'] {
   background: #e2e8f0 !important;
 }
