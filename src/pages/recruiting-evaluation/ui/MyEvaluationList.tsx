@@ -260,7 +260,7 @@ export function MyEvaluationList({
                     onKeyDown={openRowOnKey(() => handleOpen(applicant.id))}
                     className="cursor-pointer"
                   >
-                    <td className="px-4 font-semibold whitespace-nowrap">
+                    <td className="px-4 font-semibold truncate" title={applicant.name ?? undefined}>
                       {displayValue(applicant.name)}
                     </td>
                     <td className="px-4 truncate" title={applicant.university ?? undefined}>

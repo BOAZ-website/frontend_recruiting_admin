@@ -69,9 +69,13 @@
 .evaluation-page input[type='checkbox'] {
   accent-color: #777;
 }
-/* 공용 도구 줄 컴포넌트(FilterDropdown·SearchInput)는 출결 화면과 같은 모양을 유지한다(위의 버튼·입력칸 일괄 규칙에서 뺀다). data-keep-color를 붙인 요소(실패 화면의 다시 시도 버튼)는 이 규칙에서도 빠져 기본 모서리를 쓴다. */
-.evaluation-page :is(button, input).rounded-sm:not(:where([data-keep-color])) {
+/* 공용 도구 줄 컴포넌트(FilterDropdown·SearchInput)는 출결 화면과 같은 모양을 유지한다(위의 버튼·입력칸 일괄 규칙에서 뺀다). */
+.evaluation-page :is(button, input).rounded-sm {
   border-radius: 0.25rem;
+}
+/* data-keep-color를 붙인 버튼(목록 실패 화면의 다시 시도)은 평가 화면 밖의 로그인 확인 실패 화면 버튼과 같은 모서리(rounded-sm)를 쓴다. 글자색 덮어쓰기에서도 빠진다. */
+.evaluation-page button[data-keep-color] {
+  border-radius: var(--radius-sm);
 }
 .evaluation-page input.text-xs {
   font-size: 0.75rem;

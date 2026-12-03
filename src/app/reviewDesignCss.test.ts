@@ -12,7 +12,9 @@ describe('서류 평가 화면 덮어쓰기 예외', () => {
   it('data-keep-color 요소는 바탕·테두리·모서리 덮어쓰기에서도 빠진다', () => {
     expect(css).toContain(".evaluation-page [class*='bg-']:not(:where([data-keep-color]))");
     expect(css).toContain(".evaluation-page [class*='border-']:not(:where([data-keep-color]))");
-    expect(css).toContain('.rounded-sm:not(:where([data-keep-color]))');
+    expect(css).toMatch(
+      /\.evaluation-page button\[data-keep-color\] \{\s*border-radius: var\(--radius-sm\);/,
+    );
   });
 
   it('상세 창 제목 포커스 윤곽선에 간격을 두고, 값 없음 글자는 4.5:1 이상 색이다', () => {
@@ -20,9 +22,10 @@ describe('서류 평가 화면 덮어쓰기 예외', () => {
     expect(css).toMatch(/\.review-empty-value \{[^}]*color: #64748b;/);
   });
 
-  it('목록 이름 칸은 줄바꿈하지 않는다', () => {
+  it('목록 이름 칸은 줄바꿈하지 않고, 긴 이름은 말줄임으로 자르며 전체 이름을 title로 보인다', () => {
     for (const source of [myList, overview]) {
-      expect(source).toContain('className="px-4 font-semibold whitespace-nowrap"');
+      expect(source).toContain('className="px-4 font-semibold truncate"');
+      expect(source).toContain('title={applicant.name ?? undefined}');
     }
   });
 });
