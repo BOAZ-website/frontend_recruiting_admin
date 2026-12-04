@@ -18,6 +18,27 @@ function tableCellText(value: string | string[] | null): string {
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
+/**
+ * TEXT 답변의 '쓴 글자 수 / 제한' 문구. 지원서 작성 화면과 같이 문자열 length(공백·줄바꿈 포함)로 센다.
+ * 답이 글이 아니거나 제한이 없으면(TABLE, 옛 문항) null이다. 응답 값은 서버 계약일 뿐이라 모양을 확인한다.
+ */
+function answerLengthText(answer: ApplicantAnswerDto): string | null {
+  const limit: unknown = answer.limit_length;
+  if (answer.type !== 'TEXT' || typeof answer.answer !== 'string') return null;
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit <= 0) return null;
+  return `${answer.answer.length.toLocaleString('ko-KR')} / ${limit.toLocaleString('ko-KR')}자`;
+}
+
+/**
+ * 문항 보조 설명. 운영 데이터에 줄바꿈이 '\n' 두 글자로 저장돼 있어 지원서 작성 화면(frontend descriptionOf)과 같이
+ * 실제 줄바꿈으로 바꾼다. 글이 아니거나 비면 null이다.
+ */
+function descriptionOf(answer: ApplicantAnswerDto): string | null {
+  const description: unknown = answer.description;
+  if (typeof description !== 'string') return null;
+  return description.replace(/\\n/g, '\n').trim() || null;
+}
+
 const isChosen = (value: string | string[] | null | undefined, column: string): boolean =>
   Array.isArray(value) ? value.includes(column) : value === column;
 
@@ -84,6 +105,9 @@ export function ApplicantAnswerList({ answers }: ApplicantAnswerListProps) {
                 <span className="review-answer-unwritten">미작성</span>
               )}
             </h2>
+            {descriptionOf(answer) && (
+              <p className="review-question-description">{descriptionOf(answer)}</p>
+            )}
           </div>
           {isAnswerEmpty(answer.answer) ? null : answer.type === 'TABLE' &&
             answer.answer &&
@@ -103,7 +127,12 @@ export function ApplicantAnswerList({ answers }: ApplicantAnswerListProps) {
               </table>
             )
           ) : (
-            <p className="review-answer">{String(answer.answer ?? '')}</p>
+            <>
+              <p className="review-answer">{String(answer.answer ?? '')}</p>
+              {answerLengthText(answer) && (
+                <p className="review-answer-length">{answerLengthText(answer)}</p>
+              )}
+            </>
           )}
         </section>
       ))}
