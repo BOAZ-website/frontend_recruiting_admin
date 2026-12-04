@@ -3,6 +3,7 @@
 사람과 AI 도구(Claude Code, Codex, Cursor 등)가 이 저장소에서 작업할 때 따르는 규칙.
 
 <!-- playbook-block:start 2026-11-29f -->
+
 ## 필수: engineering-playbook 먼저 받기
 
 - 이 저장소에서 작업하기 전에 이 저장소 폴더에서 아래 명령을 그대로 실행한다. engineering-playbook 공식 저장소의 `main`을 같은 상위 폴더(`../engineering-playbook`)에 받고 확인한다. 처음이면 클론하고, 이미 있으면 최신으로 맞춘다.
@@ -47,27 +48,31 @@
 - AI 도구는 위 확인 기준을 만족하지 못하면 개발 작업(코드 수정, 커밋, 이슈·PR 생성)을 시작하지 않고 사용자에게 알린다. playbook 없이 AI로 개발할 수 없다.
 - 파일 수정, 커밋, 푸시, 이슈·PR 생성, 댓글·리뷰 게시를 하지 않는 읽기·리뷰·질문 답변은 위 확인 없이 할 수 있다. 읽기 전용 환경에서는 받기 명령을 실행하지 않는다.
 - 확인 없이 한 리뷰는 playbook 기준을 확인하지 못했음을 결과에 밝히고, playbook 규칙 위반 여부는 단정하지 않는다. 결과를 댓글로 올리거나 파일을 고치려면 먼저 위 확인 기준을 만족해야 한다.
+
 <!-- playbook-block:end -->
 
 <!-- playbook-block:start 2026-11-29e -->
+
 ## 작업별로 먼저 읽을 playbook 문서
 
 공통 규칙은 아래 문서에만 있고 이 파일에 복사하지 않는다. 이 저장소 고유 규칙은 아래 "협업 규칙" 절에만 둔다. 해당 작업을 하기 전에 표의 문서와 "협업 규칙" 절을 함께 읽고 따른다.
 
-| 작업 | 먼저 읽을 곳(`../engineering-playbook/` 기준) |
-|---|---|
-| 이슈 만들기 | `conventions/issue-pr.md` "이슈", "분류 방식", "분류 기준". 이슈는 `gh issue create`가 아니라 `tools/new-issue.sh`로 만든다 |
-| 브랜치·커밋 | `conventions/git.md`, 이 저장소 값은 `conventions/repos.md`의 이 저장소 행 |
-| PR 올리기·머지 | `conventions/issue-pr.md` "PR 제목과 이슈 연결", "PR", "체크리스트 완료와 머지·종료" |
-| 리뷰 | `conventions/code-review.md` |
-| 문서 작성(README, 주석, 이슈·PR 본문 포함) | `conventions/doc-writing.md` |
-| AI 도구 사용 | `conventions/ai-usage.md` |
+| 작업                                       | 먼저 읽을 곳(`../engineering-playbook/` 기준)                                                                               |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| 이슈 만들기                                | `conventions/issue-pr.md` "이슈", "분류 방식", "분류 기준". 이슈는 `gh issue create`가 아니라 `tools/new-issue.sh`로 만든다 |
+| 브랜치·커밋                                | `conventions/git.md`, 이 저장소 값은 `conventions/repos.md`의 이 저장소 행                                                  |
+| PR 올리기·머지                             | `conventions/issue-pr.md` "PR 제목과 이슈 연결", "PR", "체크리스트 완료와 머지·종료"                                        |
+| 리뷰                                       | `conventions/code-review.md`                                                                                                |
+| 문서 작성(README, 주석, 이슈·PR 본문 포함) | `conventions/doc-writing.md`                                                                                                |
+| AI 도구 사용                               | `conventions/ai-usage.md`                                                                                                   |
 
 - 이 저장소의 Project 기본값: 관리자 페이지 개발
+
 <!-- playbook-block:end -->
 
 ## 협업 규칙
 
 이 저장소에만 있는 규칙이다. 공통 규칙은 위 "작업별로 먼저 읽을 playbook 문서"를 따른다.
+
 - 커밋: 규약 없음(혼재). 최근 커밋은 `type: 설명 (#이슈번호)` 형식이고 훅은 없음
 - PR 저장소별 확인: `npm run lint`·`format:check`·`check-types`·`build` 통과, UI 변경 시 전후 화면
