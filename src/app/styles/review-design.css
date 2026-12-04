@@ -386,6 +386,24 @@
   font-weight: 500;
   white-space: nowrap;
 }
+/* 질문 아래 보조 설명(지원자가 본 작성 안내). 본문보다 작고 흐리되 읽을 수 있는 대비(약 5:1)를 둔다. */
+.review-question-description {
+  margin-top: 4px;
+  color: #6b6e74;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+/* TEXT 답변 아래 오른쪽의 '쓴 글자 수 / 제한'. */
+.review-answer-length {
+  margin-top: 6px;
+  color: #6b6e74;
+  font-size: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 .review-answer {
   font-size: 14px;
   line-height: 1.95;
@@ -1004,6 +1022,9 @@
   font-size: calc(0.875 * var(--u));
 }
 .evaluation-scale :is(.review-meta dt, .review-question-title > span, .review-tag) {
+  font-size: calc(0.8125 * var(--u));
+}
+.evaluation-scale :is(.review-question-description, .review-answer-length) {
   font-size: calc(0.8125 * var(--u));
 }
 .evaluation-scale .review-question {
