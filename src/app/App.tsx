@@ -11,6 +11,7 @@ import {
   ownSummaryTrackOf,
   visibleTracksOf,
 } from '@/pages/recruiting-evaluation/model/applicantList';
+import { FORBIDDEN_MESSAGE } from '@/pages/recruiting-evaluation/model/applicantResponse';
 import {
   forgetRecoveredDrafts,
   keepDraftForRelogin,
@@ -564,7 +565,7 @@ export default function App() {
           {!hasEvaluationAccess(session) ? (
             // 서류 평가 권한이 없는 계정(MASTER)은 403이 날 요청을 보내지 않고 목록 403과 같은 문구만 보인다.
             <p role="alert" className="text-sm text-slate-700">
-              볼 수 있는 권한이 없습니다. 권한이 필요하면 서비스운영팀에 요청해 주세요.
+              {FORBIDDEN_MESSAGE}
             </p>
           ) : hasUnknownTrack ? (
             // 부문을 모르는 계정은 메뉴가 비어 빈 화면이 되므로 이유를 본문에 알린다(V-08). 알려진 부문·ALL은 그대로다.

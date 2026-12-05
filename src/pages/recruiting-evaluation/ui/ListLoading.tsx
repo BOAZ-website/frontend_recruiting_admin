@@ -4,7 +4,7 @@ import { LoaderCircle } from 'lucide-react';
 import { ApiError } from '@/shared/api/client';
 import { RETRY_BTN } from '@/shared/ui/systemStyles';
 
-import { InvalidResponseError } from '../model/applicantResponse';
+import { FORBIDDEN_MESSAGE, InvalidResponseError } from '../model/applicantResponse';
 
 // 목록을 읽지 못했을 때 다시 읽기까지 기다리는 시간.
 const RETRY_DELAY_MS = 3_000;
@@ -30,8 +30,7 @@ function permanentErrorMessageOf(error: Error | null): string | null {
   // 응답 모양이 맞지 않으면 다시 읽어도 같으므로 이유를 보이고 멈춘다.
   if (error instanceof InvalidResponseError) return error.message;
   if (!(error instanceof ApiError)) return null;
-  if (error.status === 403)
-    return '볼 수 있는 권한이 없습니다. 권한이 필요하면 서비스운영팀에 요청해 주세요.';
+  if (error.status === 403) return FORBIDDEN_MESSAGE;
   if (error.status === 404) return '찾을 수 없습니다. 공고나 지원서가 삭제되었을 수 있습니다.';
   return null;
 }
