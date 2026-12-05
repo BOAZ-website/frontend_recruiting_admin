@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 
 import { ApiError } from '@/shared/api/client';
+import { RETRY_BTN } from '@/shared/ui/systemStyles';
 
 import { InvalidResponseError } from '../model/applicantResponse';
 
@@ -136,7 +137,7 @@ export function ListLoading({
             setFailures({ error, count: MAX_AUTO_RETRY_FAILURES - 1 });
             onRetry();
           }}
-          className="cursor-pointer rounded-sm border border-slate-300 bg-white px-4 py-2 text-[13px] font-semibold text-slate-800 hover:bg-slate-50"
+          className={RETRY_BTN}
         >
           다시 시도
         </button>

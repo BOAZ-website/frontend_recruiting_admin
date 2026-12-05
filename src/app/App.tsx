@@ -21,6 +21,7 @@ import { EvaluationManagePage } from '@/pages/recruiting-evaluation/ui/Evaluatio
 import { setSessionExpiredHandler } from '@/shared/api/client';
 import boazLogo from '@/shared/assets/boaz-logo.png';
 import { confirmLeave } from '@/shared/lib/leaveGuard';
+import { RETRY_BTN } from '@/shared/ui/systemStyles';
 import { LoginScreen } from '@/widgets/login-modal/ui/LoginScreen';
 
 // 사이드바를 펼쳐 둘지. 브라우저마다 기억한다.
@@ -361,7 +362,7 @@ export default function App() {
                 setSession(null);
               });
           }}
-          className="cursor-pointer rounded-sm border border-slate-300 bg-white px-4 py-2 text-[13px] font-semibold text-slate-800 hover:bg-slate-50"
+          className={RETRY_BTN}
         >
           다시 로그인
         </button>
@@ -381,7 +382,7 @@ export default function App() {
             setIsRestoreFailed(false);
             setRestoreAttempt((attempt) => attempt + 1);
           }}
-          className="cursor-pointer rounded-sm border border-slate-300 bg-white px-4 py-2 text-[13px] font-semibold text-slate-800 hover:bg-slate-50"
+          className={RETRY_BTN}
         >
           다시 시도
         </button>

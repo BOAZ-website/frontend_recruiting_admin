@@ -3,6 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/shared/api/apiError';
+import { RETRY_BTN } from '@/shared/ui/systemStyles';
 import { click, getByText, render, type Rendered } from '@/test/dom';
 
 import { ListLoading, ListRefreshNotice } from './ListLoading';
@@ -46,7 +47,7 @@ describe('목록 불러오기 연속 실패', () => {
   it('실패 화면의 다시 시도 버튼은 로그인 확인 실패 화면과 같은 모양이다', async () => {
     screen = await render(view(new ApiError(404, 'NOT_FOUND', ''), vi.fn()));
     const { className } = getByText(document, 'button', '다시 시도');
-    expect(className).toContain('rounded-sm border border-slate-300 bg-white px-4 py-2');
+    expect(className).toBe(RETRY_BTN);
   });
 
   it('403이면 권한 요청 안내를 보인다', async () => {
