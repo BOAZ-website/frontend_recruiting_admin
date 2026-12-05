@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 import { isAnswerEmpty } from '../model/applicantList';
 import type { ApplicantAnswerDto, TableLayout } from '../model/types';
 
@@ -16,6 +18,27 @@ function tableCellText(value: string | string[] | null): string {
   if (value === null || value === undefined) return '-';
   // 서버가 저장한 JSON 그대로라 모르는 모양(객체·숫자)일 수 있다. 그대로 넘기면 React가 그리지 못해 글자로 바꾼다.
   return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
+/**
+ * TEXT 답변의 '쓴 글자 수 / 제한' 문구. 지원서 작성 화면과 같이 문자열 length(공백·줄바꿈 포함)로 센다.
+ * 답이 글이 아니거나 제한이 없으면(TABLE, 옛 문항) null이다. 응답 값은 서버 계약일 뿐이라 모양을 확인한다.
+ */
+function answerLengthText(answer: ApplicantAnswerDto): string | null {
+  const limit: unknown = answer.limit_length;
+  if (answer.type !== 'TEXT' || typeof answer.answer !== 'string') return null;
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit <= 0) return null;
+  return `${answer.answer.length.toLocaleString('ko-KR')} / ${limit.toLocaleString('ko-KR')}자`;
+}
+
+/**
+ * 문항 보조 설명. 운영 데이터에 줄바꿈이 '\n' 두 글자로 저장돼 있어 지원서 작성 화면(frontend descriptionOf)과 같이
+ * 실제 줄바꿈으로 바꾼다. 글이 아니거나 비면 null이다.
+ */
+function descriptionOf(answer: ApplicantAnswerDto): string | null {
+  const description: unknown = answer.description;
+  if (typeof description !== 'string') return null;
+  return description.replace(/\\n/g, '\n').trim() || null;
 }
 
 const isChosen = (value: string | string[] | null | undefined, column: string): boolean =>
@@ -69,21 +92,31 @@ function AnswerGrid({ layout, answer }: { layout: TableLayout; answer: TableAnsw
  * 표의 줄·칸 목록을 얻지 못했으면 줄 이름·답 두 칸 표로 그린다. 개인 평가 화면과 지원서 상세 창이 함께 쓴다.
  */
 export function ApplicantAnswerList({ answers }: ApplicantAnswerListProps) {
+  const baseId = useId();
   return (
     <>
       {answers.map((answer) => (
-        <section className="review-question" key={answer.question_id}>
+        // 키보드로 문항을 하나씩 옮겨 가며 읽을 수 있게 문항 영역을 Tab 순서에 넣고, 문항 제목을 이름으로 읽힌다.
+        <section
+          className="review-question"
+          key={answer.question_id}
+          tabIndex={0}
+          aria-labelledby={`${baseId}-q${answer.question_id}`}
+        >
           {/* 답이 빈 문항은 제목을 남기고 옆에 '미작성'만 둔다. 답변 자리는 그리지 않아 빈 높이가 생기지 않는다(V-13). */}
           <div
             className={`review-question-title ${isAnswerEmpty(answer.answer) ? 'is-empty' : ''}`}
           >
             {answer.label && <span>{answer.label}</span>}
-            <h2>
+            <h2 id={`${baseId}-q${answer.question_id}`}>
               {answer.content}
               {isAnswerEmpty(answer.answer) && (
                 <span className="review-answer-unwritten">미작성</span>
               )}
             </h2>
+            {descriptionOf(answer) && (
+              <p className="review-question-description">{descriptionOf(answer)}</p>
+            )}
           </div>
           {isAnswerEmpty(answer.answer) ? null : answer.type === 'TABLE' &&
             answer.answer &&
@@ -103,7 +136,12 @@ export function ApplicantAnswerList({ answers }: ApplicantAnswerListProps) {
               </table>
             )
           ) : (
-            <p className="review-answer">{String(answer.answer ?? '')}</p>
+            <>
+              <p className="review-answer">{String(answer.answer ?? '')}</p>
+              {answerLengthText(answer) && (
+                <p className="review-answer-length">{answerLengthText(answer)}</p>
+              )}
+            </>
           )}
         </section>
       ))}

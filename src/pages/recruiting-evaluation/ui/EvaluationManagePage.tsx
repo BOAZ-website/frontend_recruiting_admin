@@ -27,7 +27,6 @@ import {
   UNSAVED_EVALUATION_MESSAGE,
   validateMyEvaluation,
 } from '../model/myEvaluationForm';
-import { skippedIdsVisibleTo } from '../model/applicantResponse';
 import { FINAL_DECISION_SAVED_MESSAGE, finalDecisionFailureNoticeOf } from '../model/finalDecision';
 import {
   type ApplicantEvaluationDto,
@@ -46,7 +45,6 @@ import {
 import { ApplicantReviewDetail, type ReviewDetailTab } from './ApplicantReviewDetail';
 import { ApplicantsOverview } from './ApplicantsOverview';
 import { MyEvaluationList } from './MyEvaluationList';
-import { SkippedApplicantsNotice } from './SkippedApplicantsNotice';
 
 /** 제목은 상단 메뉴 이름과 같다. */
 const MAIN_TAB_TITLES: Record<EvaluationTab, string> = {
@@ -137,11 +135,8 @@ export function EvaluationManagePage({
     saveMyEvaluation,
     updateFinalDecision,
     pendingFinalDecisions,
-    skippedApplicants,
   } = useEvaluationData(recruitmentId, account.adminId);
   const visibleTracks = visibleTracksOf(account);
-  // 다른 부문 건은 알리지 않는다.
-  const skippedApplicantIds = skippedIdsVisibleTo(skippedApplicants, visibleTracks);
   const canWriteFinalDecision = canWriteFinalDecisionOf(account, track);
 
   // 부문별 서류 평가 목록의 검색·필터·정렬. 상세에서 목록으로 돌아오거나 다른 부문에 다녀와도 남도록 여기서 가진다.
@@ -565,11 +560,6 @@ export function EvaluationManagePage({
   if (selectedApplicant)
     return (
       <>
-        {skippedApplicantIds.length > 0 && (
-          <div className="mb-3">
-            <SkippedApplicantsNotice ids={skippedApplicantIds} variant="detail" />
-          </div>
-        )}
         <ApplicantReviewDetail
           applicant={selectedApplicant}
           currentEvaluatorId={currentEvaluatorId}
@@ -650,8 +640,6 @@ export function EvaluationManagePage({
             : MAIN_TAB_TITLES[mainTab]}
         </h1>
       </div>
-
-      <SkippedApplicantsNotice ids={skippedApplicantIds} variant="list" />
 
       {mainTab === 'applicants' && (
         <ApplicantsOverview

@@ -20,6 +20,51 @@ const answerOf = (patch: Partial<ApplicantAnswerDto>): ApplicantAnswerDto => ({
 let screen: Rendered;
 afterEach(() => screen?.unmount());
 
+describe('#55 보조 설명과 글자 수', () => {
+  it('보조 설명을 질문 아래에 두고, TEXT 답변 아래에 공백·줄바꿈을 포함한 글자 수와 제한을 보인다', async () => {
+    screen = await render(
+      <ApplicantAnswerList
+        answers={[
+          answerOf({
+            description: '경험을 구체적으로 적어 주세요.',
+            limit_length: 500,
+            answer: 'a b\nc',
+          }),
+        ]}
+      />,
+    );
+    const section = screen.container.querySelector('section');
+    expect(section?.querySelector('.review-question-description')?.textContent).toBe(
+      '경험을 구체적으로 적어 주세요.',
+    );
+    expect(section?.querySelector('.review-answer-length')?.textContent).toBe('5 / 500자');
+  });
+
+  it('보조 설명에 글자로 저장된 \\n은 줄바꿈으로 보인다(지원서 작성 화면과 같음)', async () => {
+    screen = await render(
+      <ApplicantAnswerList answers={[answerOf({ description: '첫 줄\\n둘째 줄 ' })]} />,
+    );
+    expect(screen.container.querySelector('.review-question-description')?.textContent).toBe(
+      '첫 줄\n둘째 줄',
+    );
+  });
+
+  it('제한이 없거나(옛 응답) 표 문항이거나 미작성이면 글자 수를 두지 않고, 빈 보조 설명도 두지 않는다', async () => {
+    screen = await render(
+      <ApplicantAnswerList
+        answers={[
+          answerOf({ question_id: 1 }),
+          answerOf({ question_id: 2, description: '  ', limit_length: null }),
+          answerOf({ question_id: 3, type: 'TABLE', answer: { Python: '상' }, limit_length: 500 }),
+          answerOf({ question_id: 4, answer: '', limit_length: 500 }),
+        ]}
+      />,
+    );
+    expect(screen.container.querySelector('.review-answer-length')).toBeNull();
+    expect(screen.container.querySelector('.review-question-description')).toBeNull();
+  });
+});
+
 describe('V-13 빈 답변 표시', () => {
   it('빈 문항은 제목을 남기고 옆에 미작성만 두며 답변 자리를 그리지 않는다', async () => {
     screen = await render(
