@@ -14,7 +14,7 @@ const LOGIN_LABEL = 'block text-sm font-medium text-slate-500';
 const LOGIN_INPUT_BASE =
   'w-full border-0 border-b bg-transparent px-0 py-2 text-sm text-slate-900 outline-none transition-colors';
 const LOGIN_INPUT = `${LOGIN_INPUT_BASE} border-slate-300 focus:border-slate-500`;
-const LOGIN_INPUT_ERROR = `${LOGIN_INPUT_BASE} border-red-500`;
+const LOGIN_INPUT_ERROR = `${LOGIN_INPUT_BASE} border-red-500 focus:border-red-800`;
 
 /** 입력칸 오른쪽 끝의 버튼 묶음(보기·지우기). */
 const FIELD_ACTIONS = 'absolute top-1/2 right-0 flex -translate-y-1/2 items-center';
