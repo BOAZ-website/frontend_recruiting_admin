@@ -51,6 +51,9 @@ function readSidebarOpen(): boolean {
 /** 상단 메뉴. 전체 지원 현황 또는 부문별 서류 평가. */
 type Menu = { tab: 'applicants' } | { tab: 'my'; track: TrackType };
 
+/** 메뉴를 구분하는 값. 부문 이름 또는 'applicants'. */
+const menuKeyOf = (item: Menu): string => (item.tab === 'my' ? item.track : 'applicants');
+
 // 새로고침해도 보던 메뉴로 돌아오게 탭마다 기억한다. 값은 부문 이름 또는 'applicants'.
 const MENU_KEY = 'boaz_recruit_menu';
 
@@ -156,6 +159,11 @@ export default function App() {
   const [savedMenu, setMenu] = useState<Menu>(readMenu);
   // 메뉴를 누를 때마다 올린다. 화면이 지원자 상세를 닫고 목록으로 돌아간다.
   const [listRequest, setListRequest] = useState(0);
+  // 목록이 403으로 거절된 메뉴. 계정마다 따로 두어 다른 계정으로 로그인하면 쓰지 않는다. 메뉴를 직접 누르면 비운다.
+  const [deniedMenus, setDeniedMenus] = useState<{ adminId: number | null; keys: string[] }>({
+    adminId: null,
+    keys: [],
+  });
   const [isSidebarOpen, setIsSidebarOpen] = useState(readSidebarOpen);
   // 사이드바를 접었을 때 왼쪽 위 ☰나 왼쪽 가장자리에 마우스를 올리면 사이드바를 본문 위에 띄워 보여 준다(노션처럼).
   // 마우스가 잠깐 빈틈을 지나도 닫히지 않게 조금 늦게 닫는다.
@@ -369,6 +377,7 @@ export default function App() {
   const handleLoginSuccess = (next: AuthSession) => {
     setRecruitments(null);
     setRecruitmentError(null);
+    setDeniedMenus({ adminId: null, keys: [] });
     // 같은 계정이 다시 로그인했으면(로그인 만료 뒤) 보던 메뉴로 돌아가고, 다른 계정이면 전체 지원 현황에서 시작한다.
     setMenu(claimScreenMemory(next.adminId) ? readMenu() : { tab: 'applicants' });
     setSession(next);
@@ -376,6 +385,8 @@ export default function App() {
 
   const moveTo = (next: Menu) => {
     const go = () => {
+      // 메뉴를 직접 누르면 권한이 바뀌었을 수 있으니 거절 기록을 비우고 다시 읽는다.
+      setDeniedMenus({ adminId: null, keys: [] });
       setMenu(next);
       setListRequest((value) => value + 1);
     };
@@ -494,6 +505,24 @@ export default function App() {
             })),
           },
         ];
+
+  const menuItems = menuGroups.flatMap((group) => group.menus.map(({ item }) => item));
+  const deniedMenuKeys = deniedMenus.adminId === session.adminId ? deniedMenus.keys : [];
+  // 목록이 403으로 거절되면 알림창으로 알리고, 아직 거절되지 않은 첫 메뉴로 옮긴다. 옮기는 동안 이어지는 거절은 알리지 않는다.
+  // 옮길 메뉴가 없으면(권한이 전혀 없는 계정은 발급하지 않아 거의 없다) 알림창의 확인을 누를 때마다 지금 메뉴를 다시 읽는다.
+  // 권한이 생기면 그대로 열리고, 아직 없으면 알림창이 다시 뜬다.
+  // true를 돌려주면 옮길 메뉴가 없다는 뜻이라 목록이 지금 메뉴를 다시 읽는다.
+  const handleForbidden = (): boolean => {
+    const key = menuKeyOf(menu);
+    const keys = deniedMenuKeys.includes(key) ? deniedMenuKeys : [...deniedMenuKeys, key];
+    const next = menuItems.find((item) => !keys.includes(menuKeyOf(item)));
+    if (deniedMenuKeys.length === 0 || !next) window.alert(FORBIDDEN_MESSAGE);
+    setDeniedMenus({ adminId: session.adminId, keys });
+    if (!next) return true;
+    setMenu(next);
+    setListRequest((value) => value + 1);
+    return false;
+  };
 
   const myTrackImage = trackImageOf(session.track);
   // 사이드바 메뉴. 붙어 있는 사이드바와 접었을 때 띄우는 사이드바가 함께 쓴다.
@@ -663,6 +692,7 @@ export default function App() {
                 setMenu({ tab: 'my', track });
               }}
               listRequest={listRequest}
+              onForbidden={handleForbidden}
             />
           )}
         </main>

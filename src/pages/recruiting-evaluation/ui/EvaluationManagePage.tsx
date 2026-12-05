@@ -64,6 +64,8 @@ interface EvaluationManagePageProps {
   onOpenTrack: (track: TrackType) => void;
   /** 상단 메뉴를 누를 때마다 바뀐다. 바뀌면 지원자 상세를 닫고 목록으로 돌아간다. */
   listRequest?: number;
+  /** 목록이 403으로 거절되면 부른다. App이 알리고 다른 메뉴로 옮긴다. true면 옮길 곳이 없어 목록이 다시 읽는다. 없으면 목록 자리에 403 안내를 보인다. */
+  onForbidden?: () => boolean;
 }
 
 // 새로고침 뒤 되살릴 평가 화면. 브라우저 탭을 닫으면 사라진다(sessionStorage).
@@ -121,6 +123,7 @@ export function EvaluationManagePage({
   track,
   onOpenTrack,
   listRequest = 0,
+  onForbidden,
 }: EvaluationManagePageProps) {
   const [mainTab, setMainTab] = useState<EvaluationTab>(initialTab);
 
@@ -647,6 +650,7 @@ export function EvaluationManagePage({
           visibleTracks={visibleTracks}
           canViewAllApplicants={canViewAllApplicants(account)}
           ownSummaryTrack={ownSummaryTrackOf(account)}
+          onForbidden={onForbidden}
         />
       )}
 
@@ -660,6 +664,7 @@ export function EvaluationManagePage({
           canWriteFinalDecision={canWriteFinalDecision}
           onSaveFinalDecision={handleSaveFinalDecision}
           pendingFinalDecisions={pendingFinalDecisions}
+          onForbidden={onForbidden}
         />
       )}
     </div>
