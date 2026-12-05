@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Menu, User } from 'lucide-react';
 
 import { INVALID_ACCOUNT_MESSAGE, logout, restoreSession } from '@/entities/auth/api/authApi';
@@ -187,6 +187,49 @@ export default function App() {
     (isSidebarOpen ? closeSidebarButtonRef : openSidebarButtonRef).current?.focus();
     isMovingToggleFocusRef.current = false;
   }, [isSidebarOpen]);
+
+  // 로그아웃은 머리(화면 오른쪽 위)에 있어 코드 순서로는 Tab 맨 끝이다. 사이드바 여닫기 버튼(로고·☰) 다음에 바로 오도록
+  // Tab을 이어 준다. 여닫기 → 로그아웃 → 첫 메뉴 순서이고, Shift+Tab은 거꾸로다.
+  const logoutButtonRef = useRef<HTMLButtonElement>(null);
+  const peekSidebarRef = useRef<HTMLDivElement>(null);
+  // 여닫기에서 Tab으로 로그아웃에 왔는지. 이때만 로그아웃의 Tab·Shift+Tab을 사이드바 쪽으로 잇는다.
+  // 본문 끝에서 Tab으로 로그아웃에 오면 브라우저 기본 순서를 그대로 둔다.
+  const isLogoutAfterToggleRef = useRef(false);
+  // 접힌 상태에서 로그아웃 다음 Tab은 띄우는 사이드바의 첫 메뉴로 간다. 사이드바가 그려진 뒤 옮긴다.
+  const shouldFocusPeekMenuRef = useRef(false);
+  useEffect(() => {
+    if (!isPeeking || !shouldFocusPeekMenuRef.current) return;
+    shouldFocusPeekMenuRef.current = false;
+    peekSidebarRef.current?.querySelector<HTMLElement>('nav button')?.focus();
+  }, [isPeeking]);
+  const focusLogoutAfterToggle = () => {
+    isLogoutAfterToggleRef.current = true;
+    logoutButtonRef.current?.focus();
+  };
+  const handleToggleKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.key !== 'Tab' || event.shiftKey) return;
+    event.preventDefault();
+    focusLogoutAfterToggle();
+  };
+  const handleLogoutKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.key !== 'Tab' || !isLogoutAfterToggleRef.current) return;
+    if (event.shiftKey) {
+      event.preventDefault();
+      (isSidebarOpen ? closeSidebarButtonRef : openSidebarButtonRef).current?.focus();
+      return;
+    }
+    if (isSidebarOpen) {
+      const firstMenu = sidebarRef.current?.querySelector<HTMLElement>('nav button');
+      // 메뉴가 없는 계정(MASTER)은 브라우저 기본 순서에 맡긴다.
+      if (!firstMenu) return;
+      event.preventDefault();
+      firstMenu.focus();
+      return;
+    }
+    event.preventDefault();
+    shouldFocusPeekMenuRef.current = true;
+    setIsPeeking(true);
+  };
 
   const toggleSidebar = () => {
     // 포커스가 남은 채 사이드바를 숨기면(aria-hidden) 화면 읽기 프로그램이 숨긴 요소를 가리키고 브라우저가 경고한다.
@@ -418,7 +461,17 @@ export default function App() {
   const myTrackImage = trackImageOf(session.track);
   // 사이드바 메뉴. 붙어 있는 사이드바와 접었을 때 띄우는 사이드바가 함께 쓴다.
   const renderMenuNav = (onNavigate?: () => void) => (
-    <nav aria-label="서류 평가 메뉴" className="flex-1 space-y-2 overflow-y-auto px-3 py-3">
+    <nav
+      aria-label="서류 평가 메뉴"
+      className="flex-1 space-y-2 overflow-y-auto px-3 py-3"
+      onKeyDown={(event) => {
+        // 첫 메뉴에서 Shift+Tab은 여닫기 버튼이 아니라 그 사이의 로그아웃으로 간다.
+        if (event.key !== 'Tab' || !event.shiftKey) return;
+        if (event.target !== event.currentTarget.querySelector('button')) return;
+        event.preventDefault();
+        focusLogoutAfterToggle();
+      }}
+    >
       {menuGroups.map((group) => (
         <div key={group.title} className="space-y-0.5">
           <p className="px-2 pt-1 pb-0.5 text-[12px] font-semibold tracking-tight text-slate-500">
@@ -474,6 +527,7 @@ export default function App() {
               ref={closeSidebarButtonRef}
               type="button"
               onClick={toggleSidebar}
+              onKeyDown={handleToggleKeyDown}
               aria-label="사이드바 접기"
               // 사이드바의 Tab 위치는 연한 배경과 1px 선(ring)으로 보인다. 전역 규칙이 outline을 지워 ring을 쓴다.
               className="group flex cursor-pointer rounded-md focus-visible:bg-slate-100/70 focus-visible:ring-1 focus-visible:ring-slate-400"
@@ -511,6 +565,7 @@ export default function App() {
               ref={openSidebarButtonRef}
               type="button"
               onClick={toggleSidebar}
+              onKeyDown={handleToggleKeyDown}
               aria-label="사이드바 열기"
               className="flex cursor-pointer rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:bg-slate-100/70"
             >
@@ -526,6 +581,7 @@ export default function App() {
           />
           {/* 접었을 때 띄우는 사이드바. 본문을 밀지 않고 위에 겹쳐 미끄러져 나오고, 마우스가 벗어나면 다시 들어간다. */}
           <div
+            ref={peekSidebarRef}
             inert={!isPeeking}
             aria-hidden={!isPeeking}
             onMouseEnter={showPeek}
@@ -573,8 +629,8 @@ export default function App() {
             />
           )}
         </main>
-        {/* 머리는 화면 맨 위에 그리지만(order-first) 코드는 본문 뒤에 둔다. Tab이 사이드바에서 바로 본문(필터·검색·표)으로
-            가고, 로그아웃은 맨 마지막에 오게 하려는 것이다. */}
+        {/* 머리는 화면 맨 위에 그리지만(order-first) 코드는 본문 뒤에 둔다. 사이드바 메뉴 다음 Tab이 바로 본문(필터·검색·표)으로
+            가게 하려는 것이다. 로그아웃은 여닫기 버튼(로고·☰) 다음 Tab으로도 온다(handleToggleKeyDown). */}
         <header
           // 접혔을 때 왼쪽 여백을 사이드바 머리(px-4)와 같게 두어 ☰가 사이드바 로고와 같은 자리에 온다.
           className={`order-first flex h-14 shrink-0 items-center justify-between gap-4 border-b border-slate-200/80 bg-white pr-6 ${isSidebarOpen ? 'pl-6' : 'pl-4'}`}
@@ -601,9 +657,15 @@ export default function App() {
               {session.name}
             </span>
             <button
+              ref={logoutButtonRef}
               type="button"
               onClick={handleLogout}
-              className="cursor-pointer rounded-sm px-1 text-[13px] text-slate-600 transition-colors hover:text-slate-900 focus-visible:bg-slate-100/70"
+              onKeyDown={handleLogoutKeyDown}
+              onBlur={() => {
+                isLogoutAfterToggleRef.current = false;
+              }}
+              // 사이드바 메뉴처럼 Tab 위치를 연한 배경과 1px 선(ring)으로 보인다. 전역 규칙이 outline을 지워 ring을 쓴다.
+              className="cursor-pointer rounded-sm px-1 text-[13px] text-slate-600 transition-colors hover:text-slate-900 focus-visible:bg-slate-100/70 focus-visible:ring-1 focus-visible:ring-slate-400"
             >
               로그아웃
             </button>
