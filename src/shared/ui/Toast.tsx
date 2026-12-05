@@ -16,10 +16,10 @@ interface ToastProps {
 
 const TOAST_DURATION_MS = 3000;
 
-// 관리자 콘솔(frontend_admin) 토스트와 같은 색이다. 실패는 role도 alert로 달라 화면 읽기 프로그램에 바로 알린다.
+// 실패는 흰 바탕에 빨간 글자(red-600, 대비 약 4.8:1)로 성공(어두운 상자)과 구분한다. role도 alert로 달라 화면 읽기 프로그램에 바로 알린다.
 const TONE_CLASS: Record<ToastMessage['tone'], string> = {
   success: 'bg-slate-800 text-white',
-  error: 'bg-rose-700 text-white',
+  error: 'border border-slate-200 bg-white text-red-600',
 };
 
 /**
@@ -53,7 +53,7 @@ export function Toast({ toast, onClose }: ToastProps) {
             type="button"
             aria-label="알림 닫기"
             onClick={onClose}
-            className="cursor-pointer rounded-sm p-0.5 hover:bg-rose-800 focus-visible:outline-white!"
+            className="cursor-pointer rounded-sm p-0.5 hover:bg-red-50 focus-visible:outline-red-600!"
           >
             <X size={14} aria-hidden="true" />
           </button>

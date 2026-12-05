@@ -1,5 +1,5 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
-import { Menu, User } from 'lucide-react';
+import { LoaderCircle, Menu, User } from 'lucide-react';
 
 import { INVALID_ACCOUNT_MESSAGE, logout, restoreSession } from '@/entities/auth/api/authApi';
 import type { AuthSession } from '@/entities/auth/model/types';
@@ -53,6 +53,9 @@ type Menu = { tab: 'applicants' } | { tab: 'my'; track: TrackType };
 const MENU_KEY = 'boaz_recruit_menu';
 /** 계정 부문이 비었거나 모르는 값일 때 본문 안내(V-08). */
 const UNKNOWN_TRACK_MESSAGE = '계정의 부문 정보를 확인할 수 없습니다. 관리자에게 문의해 주세요.';
+// 로그인 상태 확인이 일시 장애로 실패했을 때 다시 시도 안내를 띄우기 전에 자동으로 다시 확인하는 간격.
+// 배포·재시작 중 잠깐 나는 오류는 몇 초 안에 풀리므로, 대부분은 안내 없이 조금 늦게 열린다.
+const RESTORE_RETRY_DELAYS_MS = [1000, 2000, 4000];
 
 // 화면 기억값을 남긴 계정 id. 다른 계정이 로그인하면 앞사람 화면 기억값을 쓰지 않고 지운다.
 const SCREEN_OWNER_KEY = 'boaz_recruit_screen_owner';
@@ -266,23 +269,31 @@ export default function App() {
 
   useEffect(() => {
     let isCancelled = false;
-    void restoreSession().then((restored) => {
-      if (isCancelled) return;
-      if (restored.status === 'failed') {
-        setIsRestoreFailed(true);
-        return;
-      }
-      if (restored.status === 'invalidAccount') {
-        setIsAccountInvalid(true);
-        return;
-      }
-      if (restored.status === 'ok' && !claimScreenMemory(restored.session.adminId)) {
-        setMenu({ tab: 'applicants' });
-      }
-      setSession(restored.status === 'ok' ? restored.session : null);
-    });
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const tryRestore = (retryIndex: number) => {
+      void restoreSession().then((restored) => {
+        if (isCancelled) return;
+        if (restored.status === 'failed') {
+          const delay = RESTORE_RETRY_DELAYS_MS[retryIndex];
+          if (delay === undefined) setIsRestoreFailed(true);
+          else retryTimer = setTimeout(() => tryRestore(retryIndex + 1), delay);
+          return;
+        }
+        if (restored.status === 'invalidAccount') {
+          setIsAccountInvalid(true);
+          return;
+        }
+        if (restored.status === 'ok' && !claimScreenMemory(restored.session.adminId)) {
+          setMenu({ tab: 'applicants' });
+        }
+        setSession(restored.status === 'ok' ? restored.session : null);
+      });
+    };
+    // 다시 시도 버튼(restoreAttempt > 0)은 사용자가 이미 기다린 뒤라 자동 재시도 없이 한 번만 확인한다.
+    tryRestore(restoreAttempt === 0 ? 0 : RESTORE_RETRY_DELAYS_MS.length);
     return () => {
       isCancelled = true;
+      clearTimeout(retryTimer);
     };
   }, [restoreAttempt]);
 
@@ -292,14 +303,30 @@ export default function App() {
   }, [session]);
 
   useEffect(() => {
+    // 탭을 열어 둔 채 타이머가 늦게 도는 경우(절전 등)를 위해, 화면이 다시 보이거나 포커스를 얻을 때도 만료 초안을 지운다.
+    const purge = () => {
+      if (document.visibilityState === 'visible') purgeExpiredDrafts();
+    };
+    document.addEventListener('visibilitychange', purge);
+    window.addEventListener('focus', purge);
+    return () => {
+      document.removeEventListener('visibilitychange', purge);
+      window.removeEventListener('focus', purge);
+    };
+  }, []);
+
+  useEffect(() => {
     // 토큰 재발급까지 거절되면(로그인이 정말 끝남) 로그인 화면으로 돌아간다.
     // 같은 계정으로 다시 로그인하면 이어서 쓸 수 있게 미저장 초안과 보던 화면은 남긴다(계정 id로 구분한다).
     setSessionExpiredHandler(() => {
-      const hasKeptDraft = keepDraftForRelogin();
+      const kept = keepDraftForRelogin();
+      const expiredMessage = '로그인이 만료되었습니다. 다시 로그인해 주세요.';
       window.alert(
-        hasKeptDraft
-          ? '로그인이 만료되었습니다. 다시 로그인해 주세요.\n저장하지 않은 평가는 30분 동안 이 탭에 남아 같은 계정으로 다시 로그인하면 이어서 쓸 수 있습니다. 공용 PC라면 탭을 닫아 주세요.'
-          : '로그인이 만료되었습니다. 다시 로그인해 주세요.',
+        kept === 'kept'
+          ? `${expiredMessage}\n저장하지 않은 평가는 30분 동안 이 탭에 남아 같은 계정으로 다시 로그인하면 이어서 쓸 수 있습니다. 공용 PC라면 탭을 닫아 주세요.`
+          : kept === 'failed'
+            ? `${expiredMessage}\n저장하지 않은 평가는 이 탭에 남기지 못했습니다. 다시 로그인한 뒤 새로 입력해 주세요.`
+            : expiredMessage,
       );
       setSession(null);
     });
@@ -359,7 +386,11 @@ export default function App() {
           forgetRecoveredDrafts();
           setSession(null);
         })
-        .catch(() => window.alert('로그아웃하지 못했습니다. 잠시 후 다시 시도해 주세요.'));
+        .catch(() =>
+          window.alert(
+            '로그아웃하지 못했습니다. 잠시 후 다시 시도해 주세요.\n이 상태로 새로고침하거나 새 탭을 열면 로그아웃을 다시 시도하므로, 저장하지 않은 평가가 있으면 먼저 저장해 주세요.',
+          ),
+        );
     };
     if (confirmLeave(go)) go();
   };
@@ -413,8 +444,10 @@ export default function App() {
   }
   if (session === undefined) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-slate-500">
-        불러오는 중…
+      // 지원자 목록 로딩(ListLoading)과 같은 모양이다. 일시 장애 자동 재시도 동안에도 이 화면이 보인다.
+      <div role="status" className="flex h-full flex-col items-center justify-center gap-3">
+        <LoaderCircle size={28} className="animate-spin text-slate-400" aria-hidden="true" />
+        <p className="text-sm text-slate-500">불러오는 중입니다.</p>
       </div>
     );
   }

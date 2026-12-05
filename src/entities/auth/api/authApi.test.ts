@@ -1,15 +1,16 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/shared/api/apiError';
-import { api, refreshAccessToken, setAccessToken } from '@/shared/api/client';
+import { adminIdOfToken, api, refreshAccessToken, setAccessToken } from '@/shared/api/client';
 
-import { login, restoreSession, sessionOf } from './authApi';
+import { login, logout, restoreSession, sessionOf } from './authApi';
 
 vi.mock('@/shared/api/client', async () => {
   const { ApiError: Error } = await import('@/shared/api/apiError');
   return {
     ApiError: Error,
-    adminIdOfToken: () => 7,
+    adminIdOfToken: vi.fn(() => 7),
     getAccessToken: () => 'token',
     setAccessToken: vi.fn(),
     refreshAccessToken: vi.fn(),
@@ -31,6 +32,8 @@ beforeEach(() => {
   vi.mocked(api.get).mockReset();
   vi.mocked(api.post).mockReset();
   vi.mocked(setAccessToken).mockClear();
+  vi.mocked(adminIdOfToken).mockReturnValue(7);
+  localStorage.clear();
 });
 
 describe('초기 세션 복원', () => {
@@ -54,10 +57,16 @@ describe('초기 세션 복원', () => {
     await expect(restoreSession()).resolves.toEqual({ status: 'signedOut' });
   });
 
-  it('계정 응답 본문을 읽다 연결이 끊기면(TypeError) 로그아웃이 아니라 확인 실패다', async () => {
+  it('계정 응답 본문 읽기 실패(client가 NETWORK_ERROR로 바꿈)는 로그아웃이 아니라 확인 실패다', async () => {
     vi.mocked(refreshAccessToken).mockResolvedValue('ok');
-    vi.mocked(api.get).mockRejectedValueOnce(new TypeError('network error'));
+    vi.mocked(api.get).mockRejectedValueOnce(new ApiError(0, 'NETWORK_ERROR', ''));
     await expect(restoreSession()).resolves.toEqual({ status: 'failed' });
+  });
+
+  it('연결 끊김이 아닌 TypeError(코드 오류)는 확인 실패가 아니라 로그아웃으로 본다', async () => {
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    vi.mocked(api.get).mockRejectedValueOnce(new TypeError('Cannot read properties of undefined'));
+    await expect(restoreSession()).resolves.toEqual({ status: 'signedOut' });
   });
 
   it('정상이면 세션을 돌려준다', async () => {
@@ -143,5 +152,132 @@ describe('계정 응답 검증', () => {
     vi.mocked(refreshAccessToken).mockResolvedValue('ok');
     vi.mocked(api.get).mockResolvedValue({ ...account, role: 'HOST' });
     await expect(restoreSession()).resolves.toEqual({ status: 'invalidAccount' });
+  });
+});
+
+describe('로그아웃 401(Access Token 만료) 처리', () => {
+  const unauthorized = () => new ApiError(401, 'UNAUTHORIZED', '');
+  const pending = () => localStorage.getItem('boaz_recruit_logout_pending');
+
+  it('200이면 바로 로그아웃하고 토큰과 표시를 비운다', async () => {
+    vi.mocked(api.post).mockResolvedValue(undefined);
+    await expect(logout()).resolves.toBeUndefined();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(refreshAccessToken).not.toHaveBeenCalled();
+    expect(setAccessToken).toHaveBeenLastCalledWith(null);
+    expect(pending()).toBeNull();
+  });
+
+  it('401이면 재발급 뒤 한 번 더 보내 로그아웃한다', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(unauthorized()).mockResolvedValueOnce(undefined);
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    await expect(logout()).resolves.toBeUndefined();
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(setAccessToken).toHaveBeenLastCalledWith(null);
+    expect(pending()).toBeNull();
+  });
+
+  it('401이고 재발급도 거절되면(쿠키 만료) 이미 로그아웃된 것으로 보고 성공한다', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(unauthorized());
+    vi.mocked(refreshAccessToken).mockResolvedValue('rejected');
+    await expect(logout()).resolves.toBeUndefined();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(setAccessToken).toHaveBeenLastCalledWith(null);
+    expect(pending()).toBeNull();
+  });
+
+  it('401이고 재발급된 토큰이 다른 계정이면 그 계정을 끊지 않고 이 탭만 로그아웃한다', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(unauthorized());
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    // 요청 전 토큰은 7번, 재발급된 토큰은 다른 탭에서 로그인한 9번 계정.
+    vi.mocked(adminIdOfToken).mockReturnValueOnce(7).mockReturnValueOnce(9);
+    await expect(logout()).resolves.toBeUndefined();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(setAccessToken).toHaveBeenLastCalledWith(null);
+    expect(pending()).toBeNull();
+  });
+
+  it('401 뒤 다시 보낸 로그아웃이 실패하면 실패로 남긴다', async () => {
+    vi.mocked(api.post)
+      .mockRejectedValueOnce(unauthorized())
+      .mockRejectedValueOnce(new ApiError(503, 'HTTP_ERROR', ''));
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    await expect(logout()).rejects.toMatchObject({ status: 503 });
+    expect(setAccessToken).not.toHaveBeenCalled();
+    expect(pending()).toBe('7');
+  });
+});
+
+describe('로그아웃 실패 표시', () => {
+  it('401이고 재발급이 일시 실패하면 토큰과 재시도 표시를 유지한다', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError(401, 'UNAUTHORIZED', ''));
+    vi.mocked(refreshAccessToken).mockResolvedValueOnce('failed');
+    await expect(logout()).rejects.toMatchObject({ status: 401 });
+    expect(setAccessToken).not.toHaveBeenCalled();
+    expect(localStorage.getItem('boaz_recruit_logout_pending')).toBe('7');
+
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    vi.mocked(api.post).mockResolvedValue(undefined);
+    await expect(restoreSession()).resolves.toEqual({ status: 'signedOut' });
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem('boaz_recruit_logout_pending')).toBeNull();
+    expect(setAccessToken).toHaveBeenLastCalledWith(null);
+  });
+
+  it('로그아웃 요청이 실패하면 다음 시작 때 로그아웃을 다시 시도해 되살리지 않는다', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError(503, 'HTTP_ERROR', ''));
+    await expect(logout()).rejects.toMatchObject({ status: 503 });
+
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    vi.mocked(api.post).mockResolvedValue(undefined);
+    await expect(restoreSession()).resolves.toEqual({ status: 'signedOut' });
+    expect(api.post).toHaveBeenLastCalledWith('/api/v1/auth/admin/logout');
+    expect(api.get).not.toHaveBeenCalled();
+
+    // 성공했으니 표시가 지워져 다음 시작은 평소대로 되살린다.
+    vi.mocked(api.get).mockResolvedValue(account);
+    await expect(restoreSession()).resolves.toMatchObject({ status: 'ok' });
+  });
+
+  it('다시 시도한 로그아웃이 어떤 오류로 실패해도 토큰을 비우고 로그아웃으로 보며 표시는 남긴다', async () => {
+    for (const error of [
+      new ApiError(0, 'NETWORK_ERROR', ''),
+      new ApiError(403, 'ACCESS_DENIED', ''),
+    ]) {
+      vi.mocked(api.post).mockReset();
+      vi.mocked(api.post).mockRejectedValue(error);
+      vi.mocked(setAccessToken).mockClear();
+      await expect(logout()).rejects.toBeDefined();
+      vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+      await expect(restoreSession()).resolves.toEqual({ status: 'signedOut' });
+      expect(setAccessToken).toHaveBeenLastCalledWith(null);
+      expect(localStorage.getItem('boaz_recruit_logout_pending')).toBe('7');
+    }
+  });
+
+  it('표시를 남긴 계정과 다른 계정의 토큰을 받으면 로그아웃하지 않고 되살리며 표시를 지운다', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError(503, 'HTTP_ERROR', ''));
+    await expect(logout()).rejects.toBeDefined();
+    expect(localStorage.getItem('boaz_recruit_logout_pending')).toBe('7');
+
+    // 다른 탭에서 B 계정으로 로그인해 재발급이 B 토큰을 준다.
+    vi.mocked(adminIdOfToken).mockReturnValue(8);
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    vi.mocked(api.post).mockClear();
+    vi.mocked(api.get).mockResolvedValue({ ...account, id: 8 });
+    await expect(restoreSession()).resolves.toMatchObject({ status: 'ok' });
+    expect(api.post).not.toHaveBeenCalled();
+    expect(localStorage.getItem('boaz_recruit_logout_pending')).toBeNull();
+  });
+
+  it('새로 로그인하면 표시를 지운다', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError(503, 'HTTP_ERROR', ''));
+    await expect(logout()).rejects.toBeDefined();
+    vi.mocked(api.post).mockResolvedValue({ access_token: 'token' });
+    vi.mocked(api.get).mockResolvedValue(account);
+    await login({ username: 'qa', password: 'pw' });
+
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    await expect(restoreSession()).resolves.toMatchObject({ status: 'ok' });
   });
 });

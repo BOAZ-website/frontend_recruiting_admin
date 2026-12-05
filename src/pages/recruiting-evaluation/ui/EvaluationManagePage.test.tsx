@@ -280,7 +280,7 @@ describe('입력 길이와 저장 실패', () => {
 
     const toast = await waitFor(() => getBySelector(document, '[role="alert"].fixed'));
     expect(toast.textContent).toBe('지원자1: 평가를 저장하지 못했습니다.');
-    expect(toast.className).toContain('bg-rose-700');
+    expect(toast.className).toContain('text-red-600');
     expect(alert).not.toHaveBeenCalled();
     expect(memoField().value).toBe('실패할 메모');
   });
@@ -378,9 +378,23 @@ describe('지원자를 옮겨도 실패 알림 유지', () => {
     await click(getByText(document, 'button', '저장하기'));
     await waitFor(() => getBySelector(document, '[role="alert"].fixed'));
     await backToList();
+    sessionStorage.setItem(
+      'boaz_recruit_drafts',
+      JSON.stringify({
+        [`${ME}:3:2`]: {
+          draft: { decision: 'HOLD', score: 3, memo: 'B의 복구 초안', interview_question: '' },
+          savedAt: Date.now(),
+        },
+      }),
+    );
     await click(await waitFor(() => getBySelector(document, 'tr[aria-label="지원자2 평가 열기"]')));
     await waitFor(() => expect(memoField().disabled).toBe(false));
     expect(getBySelector(document, '[role="alert"].fixed').textContent).toMatch(/^지원자1: /);
+    expect(memoField().value).toBe('B의 복구 초안');
+    expect(getBySelector(document, 'form [role="status"]').textContent).toBe(
+      '저장하지 않은 입력을 복구했습니다. 저장해야 반영됩니다.',
+    );
+    expect(document.querySelector('[role="status"].fixed')).toBeNull();
 
     // B 저장 성공은 A의 실패를 덮지 않는다. A의 실패를 닫은 뒤의 성공 알림은 다음 지원자 화면을 열면 닫힌다.
     fake.saveError = null;
@@ -389,6 +403,7 @@ describe('지원자를 옮겨도 실패 알림 유지', () => {
     await click(getBySelector(document, 'button[data-decision="PASS"]'));
     await click(getByText(document, 'button', '저장하기'));
     await waitFor(() => getBySelector(document, '[role="status"].fixed'));
+    expect(document.querySelector('form [role="status"]')).toBeNull();
     await backToList();
     await click(await waitFor(() => getBySelector(document, 'tr[aria-label="지원자1 평가 열기"]')));
     await waitFor(() => expect(memoField().disabled).toBe(false));
@@ -531,12 +546,18 @@ describe('로그인 만료 뒤 초안 복구와 화면 기억', () => {
     expect(getByText(document, 'button', '저장하기').hasAttribute('disabled')).toBe(false);
     expect(fake.saved).toHaveLength(0);
     expect(sessionStorage.getItem('boaz_recruit_drafts')).toBeNull();
+    expect(document.body.textContent).toContain(
+      '저장하지 않은 입력을 복구했습니다. 저장해야 반영됩니다.',
+    );
   });
 
-  it('다른 계정이 남긴 초안은 보이지 않는다', async () => {
+  it('다른 계정이 남긴 초안은 보이지 않고 복구 안내도 없다', async () => {
     keepDraftOf(ME + 1);
     await openApplicant(1);
     expect(memoField().value).toBe('저장본');
+    expect(document.body.textContent).not.toContain(
+      '저장하지 않은 입력을 복구했습니다. 저장해야 반영됩니다.',
+    );
   });
 
   it('보던 지원자 화면은 같은 계정·공고일 때만 되살린다', async () => {
