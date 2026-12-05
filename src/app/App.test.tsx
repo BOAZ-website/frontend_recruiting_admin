@@ -8,7 +8,7 @@ import {
   DRAFT_TTL_MS,
   RECOVERED_DRAFTS_KEY,
 } from '@/pages/recruiting-evaluation/model/draftRecovery';
-import { flush, render, type Rendered, waitFor } from '@/test/dom';
+import { click, flush, getBySelector, keyDown, render, type Rendered, waitFor } from '@/test/dom';
 
 import App from './App';
 
@@ -189,5 +189,62 @@ describe('로그인 상태 확인 일시 장애', () => {
 
     expect(restoreSession).toHaveBeenCalledTimes(4);
     expect(screen.container.textContent).toContain(RETRY_SCREEN_TEXT);
+  });
+});
+
+describe('사이드바 여닫기 다음 Tab은 로그아웃', () => {
+  const button = (label: string) =>
+    getBySelector<HTMLButtonElement>(document, `button[aria-label="${label}"]`);
+  const logoutButton = () =>
+    [...document.querySelectorAll('button')].find((item) => item.textContent === '로그아웃')!;
+
+  async function expectToggleLogoutMenuCycle(
+    toggle: HTMLButtonElement,
+    firstMenu: () => Element | null,
+  ) {
+    toggle.focus();
+    expect((await keyDown(toggle, 'Tab')).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(logoutButton());
+
+    await keyDown(logoutButton(), 'Tab');
+    await waitFor(() => expect(document.activeElement).toBe(firstMenu()));
+
+    await keyDown(document.activeElement!, 'Tab', { shiftKey: true });
+    expect(document.activeElement).toBe(logoutButton());
+
+    await keyDown(logoutButton(), 'Tab', { shiftKey: true });
+    expect(document.activeElement).toBe(toggle);
+  }
+
+  it('접혀 있으면 ☰ → 로그아웃 → 띄운 사이드바 첫 메뉴 순서이고, Shift+Tab은 거꾸로다', async () => {
+    restored.session = account({});
+    screen = await render(<App />);
+    await waitFor(() => expect(logoutButton()).toBeTruthy());
+
+    // jsdom 화면 폭(1024px)은 사이드바를 자동으로 펴는 폭보다 좁아 접힌 채로 시작한다.
+    await expectToggleLogoutMenuCycle(button('사이드바 열기'), () =>
+      document.querySelector('[aria-hidden="false"] nav button'),
+    );
+  });
+
+  it('펼쳐 있으면 로고 → 로그아웃 → 사이드바 첫 메뉴 순서이고, Shift+Tab은 거꾸로다', async () => {
+    restored.session = account({});
+    screen = await render(<App />);
+    await waitFor(() => expect(logoutButton()).toBeTruthy());
+    await click(button('사이드바 열기'));
+
+    await expectToggleLogoutMenuCycle(button('사이드바 접기'), () =>
+      document.querySelector('aside nav button'),
+    );
+  });
+
+  it('본문 끝에서 Tab으로 온 로그아웃은 기본 순서를 그대로 둔다', async () => {
+    restored.session = account({});
+    screen = await render(<App />);
+    await waitFor(() => expect(logoutButton()).toBeTruthy());
+
+    logoutButton().focus();
+    expect((await keyDown(logoutButton(), 'Tab')).defaultPrevented).toBe(false);
+    expect((await keyDown(logoutButton(), 'Tab', { shiftKey: true })).defaultPrevented).toBe(false);
   });
 });
