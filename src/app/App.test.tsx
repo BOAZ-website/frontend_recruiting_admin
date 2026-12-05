@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 import { restoreSession } from '@/entities/auth/api/authApi';
 import type { AuthSession } from '@/entities/auth/model/types';
@@ -12,7 +12,7 @@ import { click, flush, getBySelector, keyDown, render, type Rendered, waitFor } 
 
 import App from './App';
 
-const restored = vi.hoisted(() => ({ session: null as AuthSession | null }));
+const restored = vi.hoisted(() => ({ session: null as AuthSession | null, failed: false }));
 
 vi.mock('@/entities/auth/api/authApi', () => ({
   INVALID_ACCOUNT_MESSAGE: '계정 정보를 확인할 수 없습니다.',
@@ -20,7 +20,11 @@ vi.mock('@/entities/auth/api/authApi', () => ({
   logout: vi.fn(() => Promise.resolve()),
   restoreSession: vi.fn(() =>
     Promise.resolve(
-      restored.session ? { status: 'ok', session: restored.session } : { status: 'signedOut' },
+      restored.failed
+        ? { status: 'failed' }
+        : restored.session
+          ? { status: 'ok', session: restored.session }
+          : { status: 'signedOut' },
     ),
   ),
 }));
@@ -46,6 +50,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  restored.failed = false;
   screen?.unmount();
 });
 
@@ -141,75 +146,114 @@ describe('App 계정별 처리', () => {
 });
 
 describe('로그인 상태 확인 일시 장애', () => {
-  const RETRY_SCREEN_TEXT = '로그인 상태를 확인하지 못했습니다.';
+  const RESTORE_FAILED_MESSAGE = '로그인 상태를 확인하지 못했습니다. 다시 시도할까요?';
+  let confirm: MockInstance<typeof window.confirm>;
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
+    });
     vi.mocked(restoreSession).mockClear();
+    confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   });
 
   afterEach(() => {
     vi.useRealTimers();
     // 이 묶음에서 바꾼 응답을 지우고 맨 위 vi.mock의 기본 응답으로 돌린다.
     vi.mocked(restoreSession).mockReset();
+    vi.restoreAllMocks();
   });
 
   const advance = async (ms: number) => {
     await vi.advanceTimersByTimeAsync(ms);
     await flush();
   };
+  // 창은 다음 그리기 뒤에 뜬다.
+  const nextFrame = () => advance(50);
 
-  it('잠깐 실패했다가 풀리면 다시 시도 안내 없이 자동으로 되살린다', async () => {
+  it('잠깐 실패했다가 풀리면 확인 창 없이 자동으로 되살린다', async () => {
     restored.session = account({ adminId: 2 });
-    vi.mocked(restoreSession)
-      .mockResolvedValueOnce({ status: 'failed' })
-      .mockResolvedValueOnce({ status: 'failed' });
+    vi.mocked(restoreSession).mockResolvedValueOnce({ status: 'failed' });
 
     screen = await render(<App />);
     await flush();
     expect(screen.container.textContent).toContain('불러오는 중');
-    expect(screen.container.textContent).not.toContain(RETRY_SCREEN_TEXT);
 
     await advance(1000);
-    await advance(2000);
+    await nextFrame();
 
-    expect(restoreSession).toHaveBeenCalledTimes(3);
-    expect(screen.container.textContent).not.toContain(RETRY_SCREEN_TEXT);
+    expect(restoreSession).toHaveBeenCalledTimes(2);
+    expect(confirm).not.toHaveBeenCalled();
     expect(fetchRecruitments).toHaveBeenCalled();
   });
 
-  it('자동으로 세 번 더 시도해도 실패하면 다시 시도 안내를 보인다', async () => {
+  it('1초 뒤 다시 확인해도 실패하면 빈 화면을 그린 뒤 확인 창으로 묻는다', async () => {
     vi.mocked(restoreSession).mockResolvedValue({ status: 'failed' });
+    let textWhenAsked: string | null = null;
+    confirm.mockImplementation(() => {
+      textWhenAsked = screen.container.textContent;
+      return false;
+    });
 
     screen = await render(<App />);
     await advance(1000);
-    await advance(2000);
-    expect(screen.container.textContent).not.toContain(RETRY_SCREEN_TEXT);
+    await nextFrame();
 
-    await advance(4000);
-
-    expect(restoreSession).toHaveBeenCalledTimes(4);
-    expect(screen.container.textContent).toContain(RETRY_SCREEN_TEXT);
+    expect(restoreSession).toHaveBeenCalledTimes(2);
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(RESTORE_FAILED_MESSAGE);
+    expect(textWhenAsked).toBe('');
   });
 
-  it('다시 시도를 누르면 자동 재시도 없이 한 번만 확인하고, 실패하면 바로 안내를 다시 보인다', async () => {
+  it('오프라인이면 다시 확인하지 않고 바로 확인 창으로 묻는다', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     vi.mocked(restoreSession).mockResolvedValue({ status: 'failed' });
+
+    screen = await render(<App />);
+    await nextFrame();
+
+    expect(restoreSession).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('확인 창에서 취소하면 로그인 화면으로 간다', async () => {
+    vi.mocked(restoreSession).mockResolvedValue({ status: 'failed' });
+
     screen = await render(<App />);
     await advance(1000);
+    await nextFrame();
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('input[type="password"]')).not.toBeNull();
+  });
+
+  it('확인 창에서 다시 시도하면 자동 재시도 없이 한 번만 확인하고, 실패하면 창을 다시 띄운다', async () => {
+    vi.mocked(restoreSession).mockResolvedValue({ status: 'failed' });
+    confirm.mockReturnValueOnce(true);
+
+    screen = await render(<App />);
+    await advance(1000);
+    await nextFrame();
+    expect(restoreSession).toHaveBeenCalledTimes(3);
+    expect(confirm).toHaveBeenCalledTimes(1);
+
+    await nextFrame();
+    expect(confirm).toHaveBeenCalledTimes(2);
     await advance(2000);
-    await advance(4000);
-    expect(restoreSession).toHaveBeenCalledTimes(4);
+    expect(restoreSession).toHaveBeenCalledTimes(3);
+  });
 
-    const retry = [...screen.container.querySelectorAll('button')].find(
-      (button) => button.textContent === '다시 시도',
-    );
-    await click(retry!);
-    await flush();
+  it('확인 창에서 다시 시도한 뒤 로딩 표시는 role="status"이고 포커스를 받는다', async () => {
+    vi.mocked(restoreSession).mockResolvedValue({ status: 'failed' });
+    confirm.mockReturnValueOnce(true);
+    screen = await render(<App />);
+    await advance(1000);
+    // 다시 시도 뒤 확인이 끝나지 않는 상태를 만든다.
+    vi.mocked(restoreSession).mockImplementationOnce(() => new Promise(() => {}));
+    await nextFrame();
 
-    expect(restoreSession).toHaveBeenCalledTimes(5);
-    expect(screen.container.textContent).toContain(RETRY_SCREEN_TEXT);
-    await advance(7000);
-    expect(restoreSession).toHaveBeenCalledTimes(5);
+    const status = getBySelector(document, '[role="status"]');
+    expect(status.textContent).toBe('불러오는 중입니다.');
+    expect(document.activeElement).toBe(status);
   });
 });
 

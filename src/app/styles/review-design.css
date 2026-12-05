@@ -19,11 +19,11 @@
 .evaluation-page [style*='color:'] {
   color: #4b4d52 !important;
 }
-.evaluation-page [class*='bg-'],
+.evaluation-page [class*='bg-']:not(:where([data-keep-color])),
 .evaluation-page [style*='background:'] {
   background: #fff !important;
 }
-.evaluation-page [class*='border-'],
+.evaluation-page [class*='border-']:not(:where([data-keep-color])),
 .evaluation-page [style*='border-color:'] {
   border-color: #e6e6e9 !important;
 }
@@ -115,6 +115,10 @@
 /* 공용 도구 줄 컴포넌트(FilterDropdown·SearchInput)는 출결 화면과 같은 모양을 유지한다(위의 버튼·입력칸 일괄 규칙에서 뺀다). */
 .evaluation-page :is(button, input).rounded-sm {
   border-radius: 0.25rem;
+}
+/* data-keep-color를 붙인 버튼(목록 실패 화면의 다시 시도)은 평가 화면 밖의 로그인 확인 실패 화면 버튼과 같은 모서리(rounded-sm)를 쓴다. 글자색 덮어쓰기에서도 빠진다. */
+.evaluation-page button[data-keep-color] {
+  border-radius: var(--radius-sm);
 }
 .evaluation-page input.text-xs {
   font-size: 0.75rem;
@@ -1023,17 +1027,18 @@
 }
 /* 서류 평가 표: 짧은 값 열은 좁게, 학교·전공이 남는 너비를 나눠 쓴다. 넓은 화면에서 가로 스크롤이 생기지 않는 최소 너비.
    열: 이름·학교·전공·학기·졸업 예정·합격·보류·불합·총점수·개인 평가·최종 평가·열기(>) */
-/* 서류 평가 표는 열마다 기준 너비(합계 1084px)를 두고, 화면이 넓으면 모든 열이 같은 비율로 함께 넓어진다.
+/* 서류 평가 표는 열마다 기준 너비(합계 1108px)를 두고, 화면이 넓으면 모든 열이 같은 비율로 함께 넓어진다.
    기준 합보다 좁으면 줄이지 않고 표 안에서 옆으로 스크롤한다. */
 .evaluation-scale .review-eval-table {
   width: 100%;
-  min-width: calc(67.75 * var(--u));
+  min-width: calc(69.25 * var(--u));
 }
 .evaluation-scale .review-eval-table col:is(:nth-child(2), :nth-child(3)) {
   width: calc(10 * var(--u)) !important;
 }
+/* 이름 칸: 6글자 이름이 잘리지 않는 폭(전체 지원 현황 표의 이름 칸과 같다). */
 .evaluation-scale .review-eval-table col:nth-child(1) {
-  width: calc(5.5 * var(--u)) !important;
+  width: calc(7 * var(--u)) !important;
 }
 .evaluation-scale .review-eval-table col:nth-child(4) {
   width: calc(4 * var(--u)) !important;
@@ -1392,7 +1397,10 @@
 
 /* 비어 있는 값('-'). 채워진 값보다 연하게 둔다(ValueText). */
 .evaluation-page .review-empty-value {
-  color: #cbd5e1;
+  /* 화면 읽기용 글자(sr-only, absolute)가 문서 기준으로 나가 문서 높이를 늘리지 않게 이 글자를 기준으로 둔다. */
+  position: relative;
+  /* 흰 바탕 대비 4.5:1 이상(#64748b는 4.76:1). */
+  color: #64748b;
 }
 
 /* 평가 화면 맨 위 한 줄(밑줄 탭 + 순번·이전·다음). 탭 줄의 회색 밑줄을 줄 전체로 옮기고, 이전·다음은 탭 글자와 같은 높이에 둔다. */

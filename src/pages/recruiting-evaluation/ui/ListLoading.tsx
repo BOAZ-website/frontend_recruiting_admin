@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 
 import { ApiError } from '@/shared/api/client';
+import { focusOnAttach } from '@/shared/lib/focusOnAttach';
 import { RETRY_BTN } from '@/shared/ui/systemStyles';
 
 import { FORBIDDEN_MESSAGE, InvalidResponseError } from '../model/applicantResponse';
@@ -124,6 +125,9 @@ export function ListLoading({
   } else if (error === null && failures.count > 0) {
     setFailures({ error: null, count: 0 });
   }
+  // 다시 시도를 누르면 버튼이 사라져 포커스가 body로 빠지므로, 이어서 나오는 로딩 표시로 포커스를 옮겨 화면 읽기 프로그램이 상태를 읽게 한다.
+  // 실패 화면과 로딩 표시가 같은 요소를 재사용하면 ref가 다시 불리지 않으므로, 누른 횟수를 key로 써서 매번 새로 붙인다.
+  const [retryCount, setRetryCount] = useState(0);
   const exhausted = failures.count >= MAX_AUTO_RETRY_FAILURES;
   const permanentMessage =
     hasError && !isForbiddenHandled
@@ -182,8 +186,10 @@ export function ListLoading({
           onClick={() => {
             // 다시 시도 뒤에는 한 번만 실패해도 바로 실패 화면을 보인다. 사용자가 이미 기다린 뒤라 또 스피너로 돌리지 않는다.
             setFailures({ error, count: MAX_AUTO_RETRY_FAILURES - 1 });
+            setRetryCount((count) => count + 1);
             onRetry();
           }}
+          data-keep-color
           className={RETRY_BTN}
         >
           다시 시도
@@ -195,6 +201,9 @@ export function ListLoading({
   return (
     <div
       role="status"
+      tabIndex={-1}
+      key={retryCount}
+      ref={retryCount > 0 ? focusOnAttach : undefined}
       className={`flex ${minHeightClassName} flex-col items-center justify-center gap-3`}
     >
       <LoaderCircle size={28} className="animate-spin text-slate-400" aria-hidden="true" />

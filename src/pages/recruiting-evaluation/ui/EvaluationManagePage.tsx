@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { AuthSession } from '@/entities/auth/model/types';
-import { TRACK_IMAGE_BY_CODE } from '@/entities/user/model/trackImage';
 import { registerLeaveGuard } from '@/shared/lib/leaveGuard';
 import { Toast, type ToastMessage } from '@/shared/ui/Toast';
 
@@ -33,7 +32,6 @@ import {
   type EvaluationDecision,
   type EvaluationTab,
   type MyEvaluationInput,
-  TRACK_LABELS,
   type TrackType,
 } from '../model/types';
 import { useEvaluationData } from '../model/useEvaluationData';
@@ -44,13 +42,8 @@ import {
 } from '../model/draftRecovery';
 import { ApplicantReviewDetail, type ReviewDetailTab } from './ApplicantReviewDetail';
 import { ApplicantsOverview } from './ApplicantsOverview';
+import { EvaluationHeading } from './EvaluationHeading';
 import { MyEvaluationList } from './MyEvaluationList';
-
-/** 제목은 상단 메뉴 이름과 같다. */
-const MAIN_TAB_TITLES: Record<EvaluationTab, string> = {
-  applicants: '전체 지원 현황',
-  my: '서류 평가',
-};
 
 interface EvaluationManagePageProps {
   /** 보는 모집 공고. 바뀌면 App이 화면을 key로 새로 만든다. */
@@ -623,24 +616,7 @@ export function EvaluationManagePage({
     // evaluation-scale: 서류 평가 관리 화면 공통 크기·여백 규칙(review-design.css 맨 아래, docs/screens/03-evaluation-layout.md)
     <div className="evaluation-page evaluation-scale space-y-6">
       {toastNode}
-      {/* 화면 전환은 상단 메뉴가 맡는다. */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200/80">
-        <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-slate-900">
-          {/* 서류 평가는 제목 앞에 부문 캐릭터를 둔다. 전체 지원 현황은 그림 없이 제목만 둔다. */}
-          {mainTab === 'my' && (
-            <img
-              src={TRACK_IMAGE_BY_CODE[track]}
-              alt=""
-              width={28}
-              height={28}
-              className="size-7 object-contain"
-            />
-          )}
-          {mainTab === 'my'
-            ? `${TRACK_LABELS[track]} ${MAIN_TAB_TITLES.my}`
-            : MAIN_TAB_TITLES[mainTab]}
-        </h1>
-      </div>
+      <EvaluationHeading mainTab={mainTab} track={track} />
 
       {mainTab === 'applicants' && (
         <ApplicantsOverview

@@ -51,6 +51,13 @@ describe('지원서 상세 창 포커스', () => {
     expect(document.activeElement).not.toBe(getBySelector(document, '#applicant-detail-7'));
   });
 
+  it('값이 없는 칸은 "-"를 화면 읽기 프로그램에서 숨기고 "정보 없음"으로 읽게 한다', async () => {
+    screen = await render(<Harness open onClose={() => {}} />);
+    const empty = getBySelector(document, '.review-empty-value');
+    expect(getBySelector(empty, '[aria-hidden="true"]').textContent).toBe('-');
+    expect(getBySelector(empty, '.sr-only').textContent).toBe('정보 없음');
+  });
+
   it('인적사항 묶음이 Tab 순서에 들어 창 안을 돌 때 멈춘다', async () => {
     screen = await render(<Harness open onClose={() => {}} />);
     const info = getBySelector<HTMLElement>(document, 'dl[aria-label="인적사항"]');

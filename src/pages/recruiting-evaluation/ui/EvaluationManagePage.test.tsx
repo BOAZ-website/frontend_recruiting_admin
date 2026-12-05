@@ -239,6 +239,29 @@ describe('저장 중 표시와 포커스', () => {
   });
 });
 
+describe('저장 뒤 이동의 포커스', () => {
+  it('"저장 후 이동"으로 다음 지원자에 가면 포커스가 잠겼던 다음 버튼으로 돌아온다', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let release = () => {};
+    fake.saveGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await openApplicant(1);
+    await typeInto(memoField(), '새 메모');
+    const next = getBySelector<HTMLButtonElement>(document, 'button[aria-label="다음 지원자"]');
+    next.focus();
+    await click(next);
+    await waitFor(() => expect(fake.saved).toHaveLength(1));
+    // 브라우저는 잠긴 버튼의 포커스를 body로 보낸다. jsdom은 그러지 않아 직접 흉내 낸다.
+    document.body.tabIndex = -1;
+    document.body.focus();
+    document.body.removeAttribute('tabindex');
+
+    release();
+    await waitFor(() => expect(document.activeElement).toBe(next));
+  });
+});
+
 describe('입력 길이와 저장 실패', () => {
   const over = '가'.repeat(20_001);
 
