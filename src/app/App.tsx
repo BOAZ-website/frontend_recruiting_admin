@@ -19,6 +19,7 @@ import {
 } from '@/pages/recruiting-evaluation/model/draftRecovery';
 import { TRACK_LABELS, type TrackType } from '@/pages/recruiting-evaluation/model/types';
 import { EvaluationManagePage } from '@/pages/recruiting-evaluation/ui/EvaluationManagePage';
+import { ListLoading } from '@/pages/recruiting-evaluation/ui/ListLoading';
 import { setSessionExpiredHandler } from '@/shared/api/client';
 import boazLogo from '@/shared/assets/boaz-logo.png';
 import { focusOnAttach } from '@/shared/lib/focusOnAttach';
@@ -711,7 +712,8 @@ export default function App() {
               {recruitmentError}
             </p>
           ) : recruitments === null ? (
-            <p className="text-sm text-slate-500">모집 공고를 불러오는 중…</p>
+            // 다음 단계(지원자 목록)와 같은 로딩 표시를 써서 스피너가 끊겼다 다시 나오지 않게 한다.
+            <ListLoading error={null} isLoading onRetry={() => {}} />
           ) : recruitmentId === null ? (
             <p className="text-sm text-slate-500">등록된 모집 공고가 없습니다.</p>
           ) : (
