@@ -19,6 +19,7 @@ import {
 } from '@/pages/recruiting-evaluation/model/draftRecovery';
 import { TRACK_LABELS, type TrackType } from '@/pages/recruiting-evaluation/model/types';
 import { EvaluationManagePage } from '@/pages/recruiting-evaluation/ui/EvaluationManagePage';
+import { EvaluationHeading } from '@/pages/recruiting-evaluation/ui/EvaluationHeading';
 import { ListLoading } from '@/pages/recruiting-evaluation/ui/ListLoading';
 import { setSessionExpiredHandler } from '@/shared/api/client';
 import boazLogo from '@/shared/assets/boaz-logo.png';
@@ -712,8 +713,14 @@ export default function App() {
               {recruitmentError}
             </p>
           ) : recruitments === null ? (
-            // 다음 단계(지원자 목록)와 같은 로딩 표시를 써서 스피너가 끊겼다 다시 나오지 않게 한다.
-            <ListLoading error={null} isLoading onRetry={() => {}} />
+            // 다음 단계(지원자 목록)와 같은 제목 줄과 로딩 표시를 써서, 스피너가 끊기거나 제목 높이만큼 내려가지 않게 한다.
+            <div className="evaluation-page evaluation-scale space-y-6">
+              <EvaluationHeading
+                mainTab={menu.tab}
+                track={menu.tab === 'my' ? menu.track : (tracks[0] ?? 'ANALYSIS')}
+              />
+              <ListLoading error={null} isLoading onRetry={() => {}} />
+            </div>
           ) : recruitmentId === null ? (
             <p className="text-sm text-slate-500">등록된 모집 공고가 없습니다.</p>
           ) : (
