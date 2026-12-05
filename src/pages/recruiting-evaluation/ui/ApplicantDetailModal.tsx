@@ -80,8 +80,12 @@ export function ApplicantDetailModal({
         </div>
 
         <div className="overflow-y-auto px-[24px] pt-[12px] pb-4">
-          {/* 답변이 없으면 인적사항이 마지막이라 아래 구분선을 두지 않는다. */}
-          <dl className={`review-meta ${withAnswers ? '' : 'is-last'}`}>
+          {/* 답변이 없으면 인적사항이 마지막이라 아래 구분선을 두지 않는다. 답변 문항처럼 키보드(Tab)로 인적사항 묶음에 멈춰 읽을 수 있다. */}
+          <dl
+            className={`review-meta ${withAnswers ? '' : 'is-last'}`}
+            tabIndex={0}
+            aria-label="인적사항"
+          >
             {infoFields.map(([label, value]) => (
               <div key={label}>
                 <dt>{label}</dt>
