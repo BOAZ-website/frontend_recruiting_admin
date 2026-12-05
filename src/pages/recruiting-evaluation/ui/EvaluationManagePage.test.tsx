@@ -193,6 +193,32 @@ describe('저장 중 표시와 포커스', () => {
     );
   });
 
+  it('저장 버튼이 잠기는 순간 포커스를 잃어도, 저장에 실패하면 다시 켜진 저장 버튼으로 돌아온다', async () => {
+    fake.saveError = new Error('500');
+    let release = () => {};
+    fake.saveGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await openApplicant(1);
+    await typeInto(memoField(), '실패할 메모');
+    const save = getByText(document, 'button', '저장하기');
+    save.focus();
+    // 브라우저는 버튼이 잠기는 즉시(화면 갱신 중) 포커스를 body로 보낸다. disabled 속성이 붙는 시점에 blur해 그 순서를 흉내 낸다.
+    const setAttribute = save.setAttribute.bind(save);
+    save.setAttribute = (name: string, value: string) => {
+      // jsdom은 잠긴 요소를 blur하지 않아 잠그기 직전에 blur한다.
+      if (name === 'disabled' && document.activeElement === save) save.blur();
+      setAttribute(name, value);
+    };
+    await click(save);
+    expect(form().getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(document.body);
+    release();
+    await waitFor(() => expect(form().getAttribute('aria-busy')).toBe('false'));
+    expect(save).toHaveProperty('disabled', false);
+    expect(document.activeElement).toBe(save);
+  });
+
   it('저장 중 다른 곳으로 옮긴 포커스는 건드리지 않는다', async () => {
     const release = await startSaving();
     const outside = document.createElement('input');
