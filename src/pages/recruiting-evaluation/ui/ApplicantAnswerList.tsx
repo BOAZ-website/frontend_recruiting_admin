@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 import { isAnswerEmpty } from '../model/applicantList';
 import type { ApplicantAnswerDto, TableLayout } from '../model/types';
 
@@ -90,16 +92,23 @@ function AnswerGrid({ layout, answer }: { layout: TableLayout; answer: TableAnsw
  * 표의 줄·칸 목록을 얻지 못했으면 줄 이름·답 두 칸 표로 그린다. 개인 평가 화면과 지원서 상세 창이 함께 쓴다.
  */
 export function ApplicantAnswerList({ answers }: ApplicantAnswerListProps) {
+  const baseId = useId();
   return (
     <>
       {answers.map((answer) => (
-        <section className="review-question" key={answer.question_id}>
+        // 키보드로 문항을 하나씩 옮겨 가며 읽을 수 있게 문항 영역을 Tab 순서에 넣고, 문항 제목을 이름으로 읽힌다.
+        <section
+          className="review-question"
+          key={answer.question_id}
+          tabIndex={0}
+          aria-labelledby={`${baseId}-q${answer.question_id}`}
+        >
           {/* 답이 빈 문항은 제목을 남기고 옆에 '미작성'만 둔다. 답변 자리는 그리지 않아 빈 높이가 생기지 않는다(V-13). */}
           <div
             className={`review-question-title ${isAnswerEmpty(answer.answer) ? 'is-empty' : ''}`}
           >
             {answer.label && <span>{answer.label}</span>}
-            <h2>
+            <h2 id={`${baseId}-q${answer.question_id}`}>
               {answer.content}
               {isAnswerEmpty(answer.answer) && (
                 <span className="review-answer-unwritten">미작성</span>
