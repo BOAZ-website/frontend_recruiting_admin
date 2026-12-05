@@ -86,8 +86,17 @@ async function send({ method, path, body }: ApiRequest): Promise<Response> {
     });
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError(0, 'NETWORK_ERROR', NETWORK_ERROR_MESSAGE);
+    throw new ApiError(0, 'NETWORK_ERROR', NETWORK_ERROR_MESSAGE, { cause: error });
   }
+}
+
+/** 요청이 시간 초과(AbortSignal.timeout)로 끊겨 생긴 NETWORK_ERROR인지. */
+function isTimeoutError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.cause instanceof DOMException &&
+    error.cause.name === 'TimeoutError'
+  );
 }
 
 async function readData<T>(response: Response): Promise<T> {
@@ -95,9 +104,9 @@ async function readData<T>(response: Response): Promise<T> {
   let text: string;
   try {
     text = await response.text();
-  } catch {
+  } catch (error) {
     // 본문을 읽다 연결이 끊기거나(TypeError) 시간이 지나면(DOMException) 요청 실패와 같은 일시 장애로 알린다.
-    throw new ApiError(0, 'NETWORK_ERROR', NETWORK_ERROR_MESSAGE);
+    throw new ApiError(0, 'NETWORK_ERROR', NETWORK_ERROR_MESSAGE, { cause: error });
   }
   if (!text) return undefined as T;
   return (JSON.parse(text) as ApiEnvelope<T>).data;
@@ -177,8 +186,23 @@ export async function apiRequest<T = unknown>(request: ApiRequest): Promise<T> {
   return readData<T>(response);
 }
 
+/**
+ * 읽기 요청. 브라우저 기본 창(confirm·alert)이 떠 있는 동안 화면이 멈추면, 그 사이 응답이 와도 창을 닫는 순간
+ * 시간 초과로 끊길 수 있다. 읽기는 다시 보내도 서버 상태가 바뀌지 않으므로 시간 초과일 때만 한 번 다시 보낸다.
+ */
+async function getWithTimeoutRetry<T>(path: string): Promise<T> {
+  // 기다리는 사이 로그아웃·다른 계정 로그인이 있었으면 새 사람의 토큰으로 다시 보내지 않는다(apiRequest의 재발급과 같은 규칙).
+  const generation = tokenGeneration;
+  try {
+    return await apiRequest<T>({ method: 'GET', path });
+  } catch (error) {
+    if (!isTimeoutError(error) || generation !== tokenGeneration) throw error;
+    return apiRequest<T>({ method: 'GET', path });
+  }
+}
+
 export const api = {
-  get: <T>(path: string) => apiRequest<T>({ method: 'GET', path }),
+  get: <T>(path: string) => getWithTimeoutRetry<T>(path),
   post: <T>(path: string, body?: unknown) => apiRequest<T>({ method: 'POST', path, body }),
   put: <T>(path: string, body?: unknown) => apiRequest<T>({ method: 'PUT', path, body }),
   patch: <T>(path: string, body?: unknown) => apiRequest<T>({ method: 'PATCH', path, body }),
