@@ -153,30 +153,6 @@ describe('App 계정별 처리', () => {
       expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).toBeNull();
     }
   });
-
-  it('로그인 상태를 확인하지 못하면 연결 확인 안내를 보이고, 로그인 화면으로 가며 토큰을 비운다', async () => {
-    restored.failed = true;
-    setAccessToken('stale-token');
-    screen = await render(<App />);
-    await waitFor(() => getByText(document, 'p', '네트워크 연결을 확인한 뒤 다시 시도해 주세요.'));
-
-    await click(getByText(document, 'button', '로그인 화면으로'));
-    expect(getAccessToken()).toBeNull();
-    expect(document.body.textContent).not.toContain('로그인 상태를 확인하지 못했습니다.');
-  });
-
-  it('로그인 확인 "다시 시도" 뒤 "불러오는 중…"은 role="status"이고 포커스를 받는다', async () => {
-    restored.failed = true;
-    screen = await render(<App />);
-    await waitFor(() => getByText(document, 'p', '네트워크 연결을 확인한 뒤 다시 시도해 주세요.'));
-    // 다시 시도 뒤 확인이 끝나지 않는 상태를 만든다.
-    vi.mocked(restoreSession).mockImplementationOnce(() => new Promise(() => {}));
-    await click(getByText(document, 'button', '다시 시도'));
-
-    const status = getBySelector(document, '[role="status"]');
-    expect(status.textContent).toBe('불러오는 중…');
-    expect(document.activeElement).toBe(status);
-  });
 });
 
 describe('로그인 상태 확인 일시 장애', () => {
@@ -229,6 +205,36 @@ describe('로그인 상태 확인 일시 장애', () => {
 
     expect(restoreSession).toHaveBeenCalledTimes(4);
     expect(screen.container.textContent).toContain(RETRY_SCREEN_TEXT);
+  });
+
+  // 자동 재시도(1·2·4초)를 모두 넘겨 실패 화면을 띄운다.
+  const showRetryScreen = async () => {
+    vi.mocked(restoreSession).mockResolvedValue({ status: 'failed' });
+    screen = await render(<App />);
+    await advance(1000);
+    await advance(2000);
+    await advance(4000);
+  };
+
+  it('실패 화면에 연결 확인 안내를 보이고, "로그인 화면으로"는 토큰을 비우고 로그인 화면으로 간다', async () => {
+    setAccessToken('stale-token');
+    await showRetryScreen();
+    getByText(document, 'p', '네트워크 연결을 확인한 뒤 다시 시도해 주세요.');
+
+    await click(getByText(document, 'button', '로그인 화면으로'));
+    expect(getAccessToken()).toBeNull();
+    expect(document.body.textContent).not.toContain(RETRY_SCREEN_TEXT);
+  });
+
+  it('"다시 시도" 뒤 로딩 표시는 role="status"이고 포커스를 받는다', async () => {
+    await showRetryScreen();
+    // 다시 시도 뒤 확인이 끝나지 않는 상태를 만든다.
+    vi.mocked(restoreSession).mockImplementationOnce(() => new Promise(() => {}));
+    await click(getByText(document, 'button', '다시 시도'));
+
+    const status = getBySelector(document, '[role="status"]');
+    expect(status.textContent).toBe('불러오는 중입니다.');
+    expect(document.activeElement).toBe(status);
   });
 
   it('다시 시도를 누르면 자동 재시도 없이 한 번만 확인하고, 실패하면 바로 안내를 다시 보인다', async () => {

@@ -73,8 +73,6 @@ const DETAIL_KEY = 'boaz_recruit_detail';
 
 /** 알림을 띄운 저장 종류. 실패 알림을 다른 저장의 성공 알림이 덮어쓰지 않게 구분한다. */
 type ToastSource = 'my-evaluation' | 'final-decision';
-/** 초안 복구 알림이 남는 시간. */
-const RECOVERY_TOAST_DURATION_MS = 8000;
 
 interface SavedDetail {
   /** 이 화면을 보던 계정. 다른 계정으로 로그인하면 되살리지 않는다. */
@@ -266,14 +264,13 @@ export function EvaluationManagePage({
     tone: ToastMessage['tone'],
     source: ToastSource,
     applicantId: number,
-    durationMs?: number,
   ) =>
     setToast((prev) =>
       tone === 'success' &&
       prev?.tone === 'error' &&
       (prev.source !== source || prev.applicantId !== applicantId)
         ? prev
-        : { id: Date.now(), message, tone, source, applicantId, ...(durationMs && { durationMs }) },
+        : { id: Date.now(), message, tone, source, applicantId },
     );
   // 화면을 옮길 때 알림을 정리한다. 성공 알림만 닫고 실패 알림은 남긴다.
   const keepFailureToast = <T extends { tone: ToastMessage['tone'] }>(prev: T | null) =>

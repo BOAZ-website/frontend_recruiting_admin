@@ -7,8 +7,6 @@ export interface ToastMessage {
   id: number;
   message: string;
   tone: 'success' | 'error';
-  /** 성공 알림이 닫히기까지의 시간(ms). 없으면 3초. 오래 남겨야 하는 안내에만 쓴다. */
-  durationMs?: number;
 }
 
 interface ToastProps {
@@ -26,7 +24,7 @@ const TONE_CLASS: Record<ToastMessage['tone'], string> = {
 
 /**
  * 화면 아래쪽에 뜨는 알림. 저장 성공·일반 저장 실패처럼 화면을 막지 않을 안내에 쓴다.
- * 성공은 3초(durationMs로 바꿀 수 있다) 뒤 저절로 닫히고, 실패는 닫기 버튼을 누를 때까지 남는다.
+ * 성공은 3초 뒤 저절로 닫히고, 실패는 닫기 버튼을 누를 때까지 남는다.
  * 화면별 스타일(예: 서류 평가의 `.evaluation-page`)의 영향을 받지 않도록 body에 그린다.
  */
 export function Toast({ toast, onClose }: ToastProps) {
@@ -38,7 +36,7 @@ export function Toast({ toast, onClose }: ToastProps) {
   useEffect(() => {
     // 오류 알림은 놓치지 않게 자동으로 닫지 않는다. 닫기 버튼으로만 닫는다.
     if (!toast || toast.tone === 'error') return;
-    const timer = setTimeout(() => onCloseRef.current(), toast.durationMs ?? TOAST_DURATION_MS);
+    const timer = setTimeout(() => onCloseRef.current(), TOAST_DURATION_MS);
     return () => clearTimeout(timer);
   }, [toast]);
 
