@@ -54,7 +54,8 @@ type Menu = { tab: 'applicants' } | { tab: 'my'; track: TrackType };
 // 새로고침해도 보던 메뉴로 돌아오게 탭마다 기억한다. 값은 부문 이름 또는 'applicants'.
 const MENU_KEY = 'boaz_recruit_menu';
 /** 계정 부문이 비었거나 모르는 값일 때 본문 안내(V-08). */
-const UNKNOWN_TRACK_MESSAGE = '계정의 부문 정보를 확인할 수 없습니다. 관리자에게 문의해 주세요.';
+const UNKNOWN_TRACK_MESSAGE =
+  '계정의 부문 정보를 확인할 수 없습니다. 서비스운영팀에 문의해 주세요.';
 
 // 화면 기억값을 남긴 계정 id. 다른 계정이 로그인하면 앞사람 화면 기억값을 쓰지 않고 지운다.
 const SCREEN_OWNER_KEY = 'boaz_recruit_screen_owner';
