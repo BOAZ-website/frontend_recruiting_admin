@@ -1,0 +1,188 @@
+# 서류 평가 앱 운영 버킷 복구(#37). 배포 워크플로(deploy.yml, #54)가 업로드 전에 남긴 버킷 백업 artifact로 되돌린다.
+# 기본 되돌리기는 deploy.yml에 이전 SHA를 넣어 다시 배포하는 것이고, 이 워크플로는 그게 안 될 때(빌드가 깨진 옛 커밋,
+# 의존성 설치 실패, 버킷 파일이 지워짐) 쓴다. 먼저 dry_run으로 올릴 목록을 확인한 뒤 dry_run을 끄고 실행한다.
+name: Restore admin
+
+on:
+  workflow_dispatch:
+    inputs:
+      restore_run_id:
+        description: 복구에 쓸 실행 번호(Deploy admin 또는 Restore admin 실행 주소 끝의 숫자)
+        required: true
+        type: string
+      dry_run:
+        description: 미리 보기만 함(업로드 안 함)
+        required: true
+        type: boolean
+        default: true
+
+permissions: {}
+
+# 배포와 복구가 동시에 버킷에 올리면 두 버전이 섞이므로 deploy.yml과 같은 그룹을 쓰고, 실행 중에는 취소하지 않는다.
+concurrency:
+  group: deploy-admin-bucket
+  cancel-in-progress: false
+
+jobs:
+  # AWS 권한 없이 입력과 원본 실행을 검사한다. 저장소 코드는 워크플로 파일만 읽고 실행하지 않는다.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact: ${{ steps.source.outputs.artifact }}
+    steps:
+      # 복구 전 백업(admin-bucket-before-restore)이 같은 실행 안에서 이름이 겹치지 않게, 재시도 대신 새 수동 실행을 쓴다(deploy.yml과 같은 규칙).
+      - name: 재시도 차단
+        run: |
+          if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            echo '::error::기존 백업 보존을 위해 재시도를 지원하지 않습니다. 새 수동 실행을 시작하세요.'
+            exit 1
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: .github/workflows
+          persist-credentials: false
+
+      - name: 삭제 옵션 사용 검사
+        run: |
+          # 종료 코드 1(찾지 못함)만 통과시킨다. 2(읽기 오류)를 통과로 보면 검사 없이 지나간다.
+          rc=0; grep -nE -- '-{2}delete' .github/workflows/*.y*ml || rc=$?
+          [ "$rc" -eq 1 ] || { echo "::error::워크플로에 삭제 옵션이 있거나 검사에 실패함(rc=$rc, PM 승인 조건)"; exit 1; }
+
+      - name: 복구 원본 실행 검사
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.restore_run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]{1,20}$ ]] || { echo "::error::실행 번호는 숫자만 넣음"; exit 1; }
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")" || { echo "::error::이 저장소에서 실행 $RUN_ID을 찾지 못함"; exit 1; }
+          path="$(jq -r '.path' <<<"$run")"
+          head_repo="$(jq -r '.head_repository.full_name' <<<"$run")"
+          # 포크나 다른 저장소 실행의 artifact로 운영 버킷을 덮지 못하게 한다.
+          [ "$head_repo" = "$GITHUB_REPOSITORY" ] || { echo "::error::이 저장소의 실행만 허용함"; exit 1; }
+          # 다른 브랜치에서 고친 워크플로가 같은 이름의 artifact를 올릴 수 있어, main에서 수동 실행해 끝난 실행만 받는다.
+          # 성공 여부는 보지 않는다. 업로드 도중 실패한 배포가 바로 복구가 필요한 경우이기 때문이다.
+          read -r branch event status sha < <(jq -r '[.head_branch, .event, .status, .head_sha] | @tsv' <<<"$run")
+          [ "$branch" = main ] && [ "$event" = workflow_dispatch ] && [ "$status" = completed ] \
+            || { echo "::error::main에서 수동 실행해 끝난 실행만 허용함(받은 값: $branch $event $status)"; exit 1; }
+          # 이름이 main인 태그로 돌린 실행을 막기 위해 그 커밋이 main에 들어 있는지도 확인한다.
+          ahead="$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...refs/heads/main" --jq '.status')"
+          [ "$ahead" = ahead ] || [ "$ahead" = identical ] || { echo "::error::실행 커밋이 main에 없음"; exit 1; }
+          # deploy.yml은 업로드 전 백업을, restore.yml은 복구 전 백업을 남긴다. 그 밖의 워크플로 실행은 받지 않는다.
+          case "$path" in
+            .github/workflows/deploy.yml) artifact=admin-bucket-backup ;;
+            .github/workflows/restore.yml) artifact=admin-bucket-before-restore ;;
+            *) echo "::error::deploy.yml 또는 restore.yml 실행만 허용함(받은 값: $path)"; exit 1 ;;
+          esac
+          found="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" \
+            --jq "[.artifacts[] | select(.name == \"$artifact\" and .expired == false)] | length")"
+          [ "$found" = 1 ] || { echo "::error::실행 $RUN_ID에 만료되지 않은 $artifact artifact가 없음(보관 14일)"; exit 1; }
+          echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
+          echo "복구 원본: $path 실행 $RUN_ID의 $artifact"
+
+  restore:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      id-token: write
+      actions: read
+    steps:
+      # restore job만 재시도해도 artifact 받기와 AWS 인증 전에 막는다. 복구 전 백업(admin-bucket-before-restore)이 같은 실행 안에서 이름이 겹치지 않게, 재시도 대신 새 수동 실행을 쓴다(deploy.yml과 같은 규칙).
+      - name: 재시도 차단
+        run: |
+          if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            echo '::error::기존 백업 보존을 위해 재시도를 지원하지 않습니다. 새 수동 실행을 시작하세요.'
+            exit 1
+          fi
+
+      - name: 실제 복구는 운영 연결(#53) 전까지 막음
+        if: ${{ !inputs.dry_run }}
+        run: |
+          echo "::error::dry_run=false는 #53에서 켬"; exit 1
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ needs.check.outputs.artifact }}
+          path: restore
+          run-id: ${{ inputs.restore_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: 복구할 파일 검사
+        id: files
+        run: |
+          [ -s restore/index.html ] || { echo "::error::백업에 index.html이 없음"; exit 1; }
+          [ -d restore/assets ] || { echo "::error::백업에 assets/가 없음"; exit 1; }
+          echo "index_sha256=$(sha256sum restore/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          meta="$(grep -o 'name="boaz-deploy" content="[^"]*"' restore/index.html || true)"
+          echo "백업의 배포 표시: ${meta:-없음(배포 워크플로 도입 전 버전)}"
+          echo "파일 수: $(find restore -type f | wc -l)"
+
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-northeast-2
+          mask-aws-account-id: true
+
+      # 잘못된 실행 번호로 복구했을 때 복구 직전 상태로 돌아갈 수 있게 지금 버킷을 남긴다.
+      - name: 복구 전 버킷 백업
+        env:
+          BUCKET: ${{ secrets.S3_BUCKET_ADMIN }}
+        run: aws s3 sync "s3://$BUCKET" before-restore/ --only-show-errors
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: admin-bucket-before-restore
+          path: before-restore/
+          retention-days: 14
+          overwrite: false
+          # 버킷 파일이 모두 지워진 경우가 이 워크플로를 쓰는 때라, 빈 버킷이어도 복구를 이어 간다.
+          if-no-files-found: warn
+          include-hidden-files: true
+
+      - name: 복구 미리 보기
+        if: ${{ inputs.dry_run }}
+        env:
+          BUCKET: ${{ secrets.S3_BUCKET_ADMIN }}
+        run: |
+          aws s3 sync restore/assets "s3://$BUCKET/assets" --dryrun --cache-control "public,max-age=31536000,immutable"
+          aws s3 sync restore "s3://$BUCKET" --dryrun --exclude "assets/*" --exclude "index.html" --cache-control "no-cache"
+          aws s3 cp restore/index.html "s3://$BUCKET/index.html" --dryrun --cache-control "no-cache"
+
+      # 새 index.html이 가리키는 assets/가 먼저 있어야 복구 도중 접속한 사람의 화면이 깨지지 않는다. 삭제 옵션은 쓰지 않는다.
+      - name: 복구 업로드
+        if: ${{ !inputs.dry_run }}
+        env:
+          BUCKET: ${{ secrets.S3_BUCKET_ADMIN }}
+        run: |
+          aws s3 sync restore/assets "s3://$BUCKET/assets" --only-show-errors --cache-control "public,max-age=31536000,immutable"
+          aws s3 sync restore "s3://$BUCKET" --only-show-errors --exclude "assets/*" --exclude "index.html" --cache-control "no-cache"
+          aws s3 cp restore/index.html "s3://$BUCKET/index.html" --only-show-errors --cache-control "no-cache"
+
+      # 배포 워크플로 도입 전 백업에는 boaz-deploy 표시가 없을 수 있어, 표시 대신 index.html 내용 전체를 비교한다.
+      # S3를 직접 읽으므로 무효화 앞에 둔다. 무효화 대기가 실패해도 업로드 결과는 확인된다.
+      - name: 복구 결과 확인
+        if: ${{ !inputs.dry_run }}
+        env:
+          BUCKET: ${{ secrets.S3_BUCKET_ADMIN }}
+          WANT: ${{ steps.files.outputs.index_sha256 }}
+        run: |
+          aws s3 cp "s3://$BUCKET/index.html" "$RUNNER_TEMP/index.html" --only-show-errors
+          got="$(sha256sum "$RUNNER_TEMP/index.html" | cut -d' ' -f1)"
+          [ "$got" = "$WANT" ] || { echo "::error::버킷 index.html이 백업과 다름"; exit 1; }
+          meta="$(grep -o 'name="boaz-deploy" content="[^"]*"' "$RUNNER_TEMP/index.html" || true)"
+          echo "버킷 복구 확인. 배포 표시: ${meta:-없음}"
+
+      - name: 캐시 무효화
+        if: ${{ !inputs.dry_run }}
+        env:
+          DIST_ID: ${{ secrets.CF_DIST_ID_ADMIN }}
+        run: |
+          inv="$(aws cloudfront create-invalidation --distribution-id "$DIST_ID" --paths "/*" --query Invalidation.Id --output text)"
+          aws cloudfront wait invalidation-completed --distribution-id "$DIST_ID" --id "$inv"
