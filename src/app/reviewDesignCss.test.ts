@@ -17,8 +17,9 @@ describe('서류 평가 화면 덮어쓰기 예외', () => {
     );
   });
 
-  it('값 없음 글자는 4.5:1 이상 색이다', () => {
+  it('값 없음 글자는 4.5:1 이상 색이고, 화면 읽기용 글자가 문서 높이를 늘리지 않게 기준점을 둔다', () => {
     expect(css).toMatch(/\.review-empty-value \{[^}]*color: #64748b;/);
+    expect(css).toMatch(/\.review-empty-value \{[^}]*position: relative;/);
   });
 
   it('목록 이름 칸은 줄바꿈하지 않고, 긴 이름은 말줄임으로 자르며 전체 이름을 title로 보인다', () => {

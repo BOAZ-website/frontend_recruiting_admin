@@ -1397,6 +1397,8 @@
 
 /* 비어 있는 값('-'). 채워진 값보다 연하게 둔다(ValueText). */
 .evaluation-page .review-empty-value {
+  /* 화면 읽기용 글자(sr-only, absolute)가 문서 기준으로 나가 문서 높이를 늘리지 않게 이 글자를 기준으로 둔다. */
+  position: relative;
   /* 흰 바탕 대비 4.5:1 이상(#64748b는 4.76:1). */
   color: #64748b;
 }
