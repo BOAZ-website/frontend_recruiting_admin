@@ -12,7 +12,7 @@ export { ApiError, type HttpMethod };
 const REQUEST_TIMEOUT_MS = 10_000;
 const NETWORK_ERROR_MESSAGE = '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 const REFRESH_PATH = '/api/v1/auth/admin/refresh';
-// 401이 와도 재발급하지 않고 그대로 돌려주는 요청(아이디·비밀번호 틀림, 쿠키 만료, 로그아웃). 로그아웃의 401은 logout()이 성공으로 본다.
+// 401이 와도 재발급하지 않고 그대로 돌려주는 요청. 로그아웃 실패는 logout()이 재시도 표시를 남긴다.
 const NO_RETRY_PATHS = ['/api/v1/auth/admin/login', REFRESH_PATH, '/api/v1/auth/admin/logout'];
 // 재발급에서 쿠키가 거절됐다고 보는 상태 코드. 그 밖의 실패는 일시적인 것으로 본다.
 const REJECTED_REFRESH_STATUSES = [400, 401, 403, 404];
@@ -86,8 +86,17 @@ async function send({ method, path, body }: ApiRequest): Promise<Response> {
     });
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError(0, 'NETWORK_ERROR', NETWORK_ERROR_MESSAGE);
+    throw new ApiError(0, 'NETWORK_ERROR', NETWORK_ERROR_MESSAGE, { cause: error });
   }
+}
+
+/** 요청이 시간 초과(AbortSignal.timeout)로 끊겨 생긴 NETWORK_ERROR인지. */
+function isTimeoutError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.cause instanceof DOMException &&
+    error.cause.name === 'TimeoutError'
+  );
 }
 
 async function readData<T>(response: Response): Promise<T> {
@@ -95,9 +104,9 @@ async function readData<T>(response: Response): Promise<T> {
   let text: string;
   try {
     text = await response.text();
-  } catch {
+  } catch (error) {
     // 본문을 읽다 연결이 끊기거나(TypeError) 시간이 지나면(DOMException) 요청 실패와 같은 일시 장애로 알린다.
-    throw new ApiError(0, 'NETWORK_ERROR', NETWORK_ERROR_MESSAGE);
+    throw new ApiError(0, 'NETWORK_ERROR', NETWORK_ERROR_MESSAGE, { cause: error });
   }
   if (!text) return undefined as T;
   return (JSON.parse(text) as ApiEnvelope<T>).data;
@@ -177,8 +186,23 @@ export async function apiRequest<T = unknown>(request: ApiRequest): Promise<T> {
   return readData<T>(response);
 }
 
+/**
+ * 읽기 요청. 브라우저 기본 창(confirm·alert)이 떠 있는 동안 화면이 멈추면, 그 사이 응답이 와도 창을 닫는 순간
+ * 시간 초과로 끊길 수 있다. 읽기는 다시 보내도 서버 상태가 바뀌지 않으므로 시간 초과일 때만 한 번 다시 보낸다.
+ */
+async function getWithTimeoutRetry<T>(path: string): Promise<T> {
+  // 기다리는 사이 로그아웃·다른 계정 로그인이 있었으면 새 사람의 토큰으로 다시 보내지 않는다(apiRequest의 재발급과 같은 규칙).
+  const generation = tokenGeneration;
+  try {
+    return await apiRequest<T>({ method: 'GET', path });
+  } catch (error) {
+    if (!isTimeoutError(error) || generation !== tokenGeneration) throw error;
+    return apiRequest<T>({ method: 'GET', path });
+  }
+}
+
 export const api = {
-  get: <T>(path: string) => apiRequest<T>({ method: 'GET', path }),
+  get: <T>(path: string) => getWithTimeoutRetry<T>(path),
   post: <T>(path: string, body?: unknown) => apiRequest<T>({ method: 'POST', path, body }),
   put: <T>(path: string, body?: unknown) => apiRequest<T>({ method: 'PUT', path, body }),
   patch: <T>(path: string, body?: unknown) => apiRequest<T>({ method: 'PATCH', path, body }),

@@ -47,6 +47,8 @@ interface MyEvaluationListProps {
   ) => Promise<boolean>;
   /** 저장 중인 최종 판정(지원서 id → 고른 값). 상세에 다녀와 목록을 새로 그려도 그 행을 잠그고 고른 값을 보인다(V-10). */
   pendingFinalDecisions: Readonly<Record<number, EvaluationDecision>>;
+  /** 목록이 403으로 거절되면 부른다. true면 옮길 곳이 없어 목록을 다시 읽는다. */
+  onForbidden?: () => boolean;
 }
 
 // 부문은 메뉴가 정하므로 부문 열이 없다. 평가자별 상세는 상세 화면의 운영진 평가 현황에서 본다.
@@ -101,6 +103,7 @@ export function MyEvaluationList({
   canWriteFinalDecision,
   onSaveFinalDecision,
   pendingFinalDecisions,
+  onForbidden,
 }: MyEvaluationListProps) {
   const list = useLoaded('applicants', fetchApplicants);
   // 행마다 고른 최종 평가. 저장하는 동안과 다시 읽기 전까지 보여 주고, 없으면 서버 값을 보여 준다.
@@ -181,7 +184,16 @@ export function MyEvaluationList({
   // 권한·대상·응답 오류는 기존 목록 대신 실패 화면으로 표시함.
   const isAccessDenied = isDeniedNow || (list.data !== null && deniedData === list.data);
   if (!list.data || isAccessDenied) {
-    return <ListLoading error={list.error} isLoading={list.isLoading} onRetry={list.reload} />;
+    return (
+      <ListLoading
+        // 부문 메뉴를 옮겨도 이 목록은 그대로라 같은 403이 남는다. 부문마다 새로 그려 그 부문의 403도 넘긴다.
+        key={track}
+        error={list.error}
+        isLoading={list.isLoading}
+        onRetry={list.reload}
+        onForbidden={onForbidden}
+      />
+    );
   }
 
   return (

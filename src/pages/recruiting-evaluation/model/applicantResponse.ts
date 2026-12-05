@@ -1,4 +1,7 @@
 export const INVALID_APPLICANTS_MESSAGE = '지원자 정보를 불러오지 못했습니다.';
+/** 403 안내. 목록 403과 서류 평가 권한 없는 계정(MASTER) 화면이 함께 쓴다. */
+export const FORBIDDEN_MESSAGE =
+  '볼 수 있는 권한이 없습니다. 권한이 필요하면 서비스운영팀에 요청해 주세요.';
 
 /** 응답 모양이 이 화면이 아는 것과 다를 때 던진다. */
 export class InvalidResponseError extends Error {

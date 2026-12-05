@@ -1,12 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 
 import { ApiError } from '@/shared/api/client';
+import { RETRY_BTN } from '@/shared/ui/systemStyles';
 
-import { InvalidResponseError } from '../model/applicantResponse';
+import { FORBIDDEN_MESSAGE, InvalidResponseError } from '../model/applicantResponse';
 
 // 목록을 읽지 못했을 때 다시 읽기까지 기다리는 시간.
 const RETRY_DELAY_MS = 3_000;
+// 403인데 옮길 메뉴가 없을 때 알림창의 확인을 누른 뒤 로딩을 보이며 다시 읽기까지 기다리는 시간.
+// 매번 같은 흐름(확인 → 로딩 → 알림창)이 되게 하고, 알림창이 바로 닫히는 환경(크롬 대화상자 차단 등)에서도 요청이 쉬지 않고 이어지지 않게 한다.
+const FORBIDDEN_RETRY_DELAY_MS = 1_000;
 // 이만큼 연속으로 실패하면 스피너로 계속 기다리게 두지 않고 실패 안내와 다시 시도 버튼을 보인다.
 const MAX_AUTO_RETRY_FAILURES = 3;
 
@@ -25,6 +29,11 @@ interface ListLoadingProps {
   failureMessage?: string;
   /** 표시 영역의 최소 높이. 화면 전체는 50vh, 카드 안은 더 작게 준다. */
   minHeightClassName?: string;
+  /**
+   * 403이면 안내 대신 부른다(메뉴 목록은 App이 알리고 다른 메뉴로 옮긴다). true를 돌려주면 옮길 곳이 없다는 뜻이라 이 목록을 다시 읽는다.
+   * 없으면 403 안내와 다시 시도 버튼을 보인다.
+   */
+  onForbidden?: () => boolean;
 }
 
 /** 다시 읽어도 결과가 같은 오류의 안내. 이 오류면 저절로 다시 읽지 않는다. */
@@ -32,8 +41,7 @@ function permanentErrorMessageOf(error: Error | null): string | null {
   // 응답 모양이 맞지 않으면 다시 읽어도 같으므로 이유를 보이고 멈춘다.
   if (error instanceof InvalidResponseError) return error.message;
   if (!(error instanceof ApiError)) return null;
-  if (error.status === 403)
-    return '볼 수 있는 권한이 없습니다. 권한이 필요하면 서비스운영팀에 요청해 주세요.';
+  if (error.status === 403) return FORBIDDEN_MESSAGE;
   if (error.status === 404) return '찾을 수 없습니다. 공고나 지원서가 삭제되었을 수 있습니다.';
   return null;
 }
@@ -105,8 +113,13 @@ export function ListLoading({
   message = '지원자 목록을 불러오는 중입니다.',
   failureMessage = '목록을 불러오지 못했습니다.',
   minHeightClassName = 'min-h-[50vh]',
+  onForbidden,
 }: ListLoadingProps) {
   const hasError = error !== null && !isLoading;
+  // 403을 맡길 곳이 있으면 안내·버튼·로딩·자동 재시도 없이 빈 채로 넘긴다. 403 뒤 다시 읽는 동안에도 로딩을 보이지 않는다.
+  const isForbiddenError =
+    onForbidden !== undefined && error instanceof ApiError && error.status === 403;
+  const isForbiddenHandled = hasError && isForbiddenError;
   // 연속 실패 횟수. 새 오류가 올 때마다 하나 늘고, 읽기에 성공하면(오류가 사라짐) 0으로 돌아간다. 다시 시도를 누르면 한 번만 더 실패해도 실패 화면이 되도록 한도 직전으로 둔다.
   const [failures, setFailures] = useState({ error: null as Error | null, count: 0 });
   if (hasError && failures.error !== error) {
@@ -118,15 +131,50 @@ export function ListLoading({
   // 실패 화면과 로딩 표시가 같은 요소를 재사용하면 ref가 다시 불리지 않으므로, 누른 횟수를 key로 써서 매번 새로 붙인다.
   const [retryCount, setRetryCount] = useState(0);
   const exhausted = failures.count >= MAX_AUTO_RETRY_FAILURES;
-  const permanentMessage = hasError
-    ? (permanentErrorMessageOf(error) ?? (exhausted ? failureMessage : null))
-    : null;
+  const permanentMessage =
+    hasError && !isForbiddenHandled
+      ? (permanentErrorMessageOf(error) ?? (exhausted ? failureMessage : null))
+      : null;
+
+  // 부르는 쪽이 그릴 때마다 새 함수를 넘겨도 같은 403으로 두 번 부르지 않게, 마지막 함수만 기억해 오류마다 한 번 부른다.
+  // 확인을 누른 뒤 다시 읽기 전까지 기다리는 중인지. 이 동안은 403이 남아 있어도 로딩을 보인다.
+  const [isWaitingForbiddenRetry, setIsWaitingForbiddenRetry] = useState(false);
+  const onForbiddenRef = useRef(onForbidden);
+  const onRetryRef = useRef(onRetry);
+  useEffect(() => {
+    onForbiddenRef.current = onForbidden;
+    onRetryRef.current = onRetry;
+  });
+  useEffect(() => {
+    if (!isForbiddenHandled) return;
+    // App이 띄우는 알림창은 화면을 멈춘다. 바로 부르면 빈 본문이 그려지기 전이라 멈춘 화면에 로딩 표시가 남으므로,
+    // 다음 그리기(requestAnimationFrame) 뒤로 미뤄 빈 본문이 그려진 다음에 넘긴다.
+    let timer: number | undefined;
+    const frame = window.requestAnimationFrame(() => {
+      timer = window.setTimeout(() => {
+        if (!onForbiddenRef.current?.()) return;
+        // 확인을 누른 뒤에는 로딩을 보이고 1초 뒤에 다시 읽는다.
+        setIsWaitingForbiddenRetry(true);
+        timer = window.setTimeout(() => {
+          setIsWaitingForbiddenRetry(false);
+          onRetryRef.current();
+        }, FORBIDDEN_RETRY_DELAY_MS);
+      }, 0);
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [isForbiddenHandled, error]);
 
   useEffect(() => {
-    if (!hasError || permanentMessage) return;
+    if (!hasError || permanentMessage || isForbiddenHandled) return;
     const timer = window.setTimeout(onRetry, RETRY_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [hasError, permanentMessage, onRetry]);
+  }, [hasError, permanentMessage, isForbiddenHandled, onRetry]);
+
+  // 403을 받은 뒤 알림창이 뜨기 전·떠 있는 동안은 본문을 비워 둔다. 확인 뒤 다시 읽는 동안은 아래 로딩을 보인다.
+  if (isForbiddenHandled && !isWaitingForbiddenRetry) return null;
 
   if (permanentMessage) {
     return (
@@ -144,7 +192,7 @@ export function ListLoading({
             onRetry();
           }}
           data-keep-color
-          className="cursor-pointer rounded-sm border border-slate-300 bg-white px-4 py-2 text-[13px] font-semibold text-slate-800 hover:bg-slate-50"
+          className={RETRY_BTN}
         >
           다시 시도
         </button>

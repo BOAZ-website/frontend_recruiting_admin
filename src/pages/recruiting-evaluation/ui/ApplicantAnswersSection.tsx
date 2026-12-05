@@ -48,7 +48,11 @@ export function ApplicantAnswersSection({
   // 처음 읽을 때만 안내를 보인다. 다른 지원자로 넘어가며 다시 읽을 때는 앞 답변 자리만 남기고 글은 숨겨,
   // 화면 높이가 줄었다 늘며 튀지 않게 하면서도 앞사람 답변을 보고 평가하지 않게 한다.
   if (!answers.data) {
-    return <p className="review-answer py-6">지원서를 불러오는 중입니다.</p>;
+    return (
+      <p role="status" className="py-10 text-center text-sm text-slate-500">
+        지원서를 불러오는 중입니다.
+      </p>
+    );
   }
   const isOtherApplicant = answers.dataKey !== String(applicantId);
   return (

@@ -188,17 +188,44 @@ export async function restoreSession(): Promise<RestoreResult> {
  * 로그아웃한다. 서버가 Refresh Token과 쿠키를 지워야 끝난 것이므로, 서버 요청이 실패하면 오류를 던지고 토큰도 그대로 둔다.
  * (쿠키는 HttpOnly라 브라우저 코드로 지울 수 없다. 실패한 채 화면만 바꾸면 새로고침 때 다시 로그인된다.)
  * 실패하면 표시를 남겨 다음 시작 때(restoreSession) 로그아웃을 다시 시도한다.
- * 401은 쿠키까지 만료돼 서버에 로그인이 남아 있지 않은 경우라 로그아웃된 것으로 본다.
  */
 export async function logout(): Promise<void> {
   try {
-    await api.post('/api/v1/auth/admin/logout');
+    await postLogout();
   } catch (error) {
-    if (!(error instanceof ApiError && error.status === 401)) {
-      setLogoutPending(true);
-      throw error;
-    }
+    setLogoutPending(true);
+    throw error;
   }
   setLogoutPending(false);
   setAccessToken(null);
+}
+
+/**
+ * 서버 로그아웃 요청. 서버는 Access Token이 만료되면 로그아웃을 처리하지 않고 401을 주므로(Refresh Token이 남음),
+ * 401이면 쿠키로 재발급한 뒤 한 번 더 보낸다. client.ts의 공통 401 처리는 재발급 거절 때 '로그인 만료' 안내를 띄우므로
+ * 로그아웃은 그쪽을 타지 않고(NO_RETRY_PATHS) 여기서 처리한다.
+ */
+async function postLogout(): Promise<void> {
+  const previousAdminId = currentAdminId();
+  try {
+    await api.post('/api/v1/auth/admin/logout');
+    return;
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 401)) throw error;
+    const refreshed = await refreshAccessToken();
+    // Refresh Token 쿠키도 끝났으면 서버 쪽은 이미 로그아웃된 상태다.
+    if (refreshed === 'rejected') return;
+    // 연결 끊김·서버 오류는 확인하지 못한 것이므로 실패로 남겨 다음 시작 때 다시 시도한다.
+    if (refreshed === 'failed') throw error;
+    // 쿠키는 브라우저 전체에 하나라, 다른 탭에서 다른 계정으로 로그인했으면 그 계정 쿠키다. 이 탭 계정 쿠키는 이미
+    // 바뀌어 없으므로 그 계정을 끊지 않고 이 탭만 로그아웃한다.
+    const refreshedAdminId = currentAdminId();
+    if (previousAdminId !== null && refreshedAdminId !== previousAdminId) return;
+  }
+  await api.post('/api/v1/auth/admin/logout');
+}
+
+function currentAdminId(): number | null {
+  const token = getAccessToken();
+  return token ? adminIdOfToken(token) : null;
 }

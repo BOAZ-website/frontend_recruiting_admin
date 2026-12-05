@@ -63,6 +63,7 @@ interface ApplicantReviewDetailProps {
   /** 내 평가(REC-ADMIN-16)를 읽는 중이면 폼을 잠근다. */
   isMyEvaluationLoading: boolean;
   myEvaluationError: Error | null;
+  isDraftRecovered: boolean;
   onRetryMyEvaluation: () => void;
   /** 아직 고르지 않았으면 null. 저장할 때 판정이 없으면 필드 오류를 보여 준다. */
   decision: EvaluationDecision | null;
@@ -218,10 +219,11 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
     const active = document.activeElement;
     // 사용자가 그사이 폼 밖 다른 곳으로 옮겼으면 건드리지 않는다. 잠긴 요소에 포커스를 남겨 두는 브라우저도 있어 폼 안이면 되돌린다.
     if (active && active !== document.body && !form?.contains(active)) return;
-    // 저장에 성공하면 저장 버튼이 잠기므로(변경 없음) 입력 영역으로 보낸다. 화면이 맨 위로 튀지 않게 스크롤은 하지 않는다.
+    // 저장에 성공하면 저장 버튼이 잠기므로(변경 없음) 고른 판정 버튼, 없으면 첫 입력칸으로 보낸다. 화면이 맨 위로 튀지 않게 스크롤은 하지 않는다.
     const target =
       form?.querySelector<HTMLElement>('button[type="submit"]:not(:disabled)') ??
-      form?.querySelector<HTMLElement>('.review-scroll');
+      form?.querySelector<HTMLElement>('button[aria-pressed="true"]') ??
+      form?.querySelector<HTMLElement>('fieldset :is(button, textarea):not(:disabled)');
     target?.focus({ preventScroll: true });
   }, [p.saving]);
 
@@ -288,7 +290,7 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
         />
       )}
       <div className="review-layout" hidden={p.tab !== 'review'}>
-        {/* 답변과 내 평가는 제목을 남긴 채 각자 스크롤한다. tabIndex로 키보드로도 스크롤 영역에 들어간다. */}
+        {/* 답변과 내 평가는 제목을 남긴 채 각자 스크롤한다. 스크롤 상자 자체는 Tab에 멈추지 않고, 안쪽 문항·입력칸으로 바로 간다(포커스가 가면 그 위치로 스크롤된다). */}
         <article
           className="review-paper review-scroll-panel"
           aria-labelledby="review-answers-title"
@@ -309,7 +311,6 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
           <div
             ref={answersScrollRef}
             className="review-scroll"
-            tabIndex={0}
             aria-labelledby="review-answers-title"
             onScroll={handleAnswersScroll}
           >
@@ -340,7 +341,6 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
           >
             <div
               className={`review-scroll ${p.saving ? 'opacity-70' : ''}`}
-              tabIndex={0}
               aria-label="개인 평가 입력"
             >
               {/* 읽는 동안은 입력이 잠겨 흐려진다. 안내 줄을 끼워 넣으면 입력칸이 밀려 화면이 튀어 화면 읽기 프로그램에만 알린다. */}
@@ -356,6 +356,14 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
                     다시 시도
                   </button>
                 </div>
+              )}
+              {p.isDraftRecovered && (
+                <p
+                  role="status"
+                  className="mb-4 rounded-lg bg-slate-100 p-3 text-sm text-slate-700"
+                >
+                  저장하지 않은 입력을 복구했습니다. 저장해야 반영됩니다.
+                </p>
               )}
               <fieldset disabled={isFormLocked} className="contents">
                 <span className="review-label">점수</span>

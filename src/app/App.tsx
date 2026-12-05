@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Menu, User } from 'lucide-react';
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
+import { LoaderCircle, Menu, User } from 'lucide-react';
 
 import { INVALID_ACCOUNT_MESSAGE, logout, restoreSession } from '@/entities/auth/api/authApi';
 import type { AuthSession } from '@/entities/auth/model/types';
@@ -11,6 +11,7 @@ import {
   ownSummaryTrackOf,
   visibleTracksOf,
 } from '@/pages/recruiting-evaluation/model/applicantList';
+import { FORBIDDEN_MESSAGE } from '@/pages/recruiting-evaluation/model/applicantResponse';
 import {
   forgetRecoveredDrafts,
   keepDraftForRelogin,
@@ -21,6 +22,7 @@ import { EvaluationManagePage } from '@/pages/recruiting-evaluation/ui/Evaluatio
 import { setAccessToken, setSessionExpiredHandler } from '@/shared/api/client';
 import boazLogo from '@/shared/assets/boaz-logo.png';
 import { confirmLeave } from '@/shared/lib/leaveGuard';
+import { RETRY_BTN } from '@/shared/ui/systemStyles';
 import { LoginScreen } from '@/widgets/login-modal/ui/LoginScreen';
 
 // 사이드바를 펼쳐 둘지. 브라우저마다 기억한다.
@@ -49,10 +51,18 @@ function readSidebarOpen(): boolean {
 /** 상단 메뉴. 전체 지원 현황 또는 부문별 서류 평가. */
 type Menu = { tab: 'applicants' } | { tab: 'my'; track: TrackType };
 
+/** 메뉴를 구분하는 값. 부문 이름 또는 'applicants'. */
+const menuKeyOf = (item: Menu): string => (item.tab === 'my' ? item.track : 'applicants');
+
 // 새로고침해도 보던 메뉴로 돌아오게 탭마다 기억한다. 값은 부문 이름 또는 'applicants'.
 const MENU_KEY = 'boaz_recruit_menu';
+
 /** 계정 부문이 비었거나 모르는 값일 때 본문 안내(V-08). */
-const UNKNOWN_TRACK_MESSAGE = '계정의 부문 정보를 확인할 수 없습니다. 관리자에게 문의해 주세요.';
+const UNKNOWN_TRACK_MESSAGE =
+  '계정의 부문 정보를 확인할 수 없습니다. 서비스운영팀에 문의해 주세요.';
+// 로그인 상태 확인이 일시 장애로 실패했을 때 다시 시도 안내를 띄우기 전에 자동으로 다시 확인하는 간격.
+// 배포·재시작 중 잠깐 나는 오류는 몇 초 안에 풀리므로, 대부분은 안내 없이 조금 늦게 열린다.
+const RESTORE_RETRY_DELAYS_MS = [1000, 2000, 4000];
 
 // 화면 기억값을 남긴 계정 id. 다른 계정이 로그인하면 앞사람 화면 기억값을 쓰지 않고 지운다.
 const SCREEN_OWNER_KEY = 'boaz_recruit_screen_owner';
@@ -152,6 +162,11 @@ export default function App() {
   const [savedMenu, setMenu] = useState<Menu>(readMenu);
   // 메뉴를 누를 때마다 올린다. 화면이 지원자 상세를 닫고 목록으로 돌아간다.
   const [listRequest, setListRequest] = useState(0);
+  // 목록이 403으로 거절된 메뉴. 계정마다 따로 두어 다른 계정으로 로그인하면 쓰지 않는다. 메뉴를 직접 누르면 비운다.
+  const [deniedMenus, setDeniedMenus] = useState<{ adminId: number | null; keys: string[] }>({
+    adminId: null,
+    keys: [],
+  });
   const [isSidebarOpen, setIsSidebarOpen] = useState(readSidebarOpen);
   // 사이드바를 접었을 때 왼쪽 위 ☰나 왼쪽 가장자리에 마우스를 올리면 사이드바를 본문 위에 띄워 보여 준다(노션처럼).
   // 마우스가 잠깐 빈틈을 지나도 닫히지 않게 조금 늦게 닫는다.
@@ -191,6 +206,49 @@ export default function App() {
     isMovingToggleFocusRef.current = false;
   }, [isSidebarOpen]);
 
+  // 로그아웃은 머리(화면 오른쪽 위)에 있어 코드 순서로는 Tab 맨 끝이다. 사이드바 여닫기 버튼(로고·☰) 다음에 바로 오도록
+  // Tab을 이어 준다. 여닫기 → 로그아웃 → 첫 메뉴 순서이고, Shift+Tab은 거꾸로다.
+  const logoutButtonRef = useRef<HTMLButtonElement>(null);
+  const peekSidebarRef = useRef<HTMLDivElement>(null);
+  // 여닫기에서 Tab으로 로그아웃에 왔는지. 이때만 로그아웃의 Tab·Shift+Tab을 사이드바 쪽으로 잇는다.
+  // 본문 끝에서 Tab으로 로그아웃에 오면 브라우저 기본 순서를 그대로 둔다.
+  const isLogoutAfterToggleRef = useRef(false);
+  // 접힌 상태에서 로그아웃 다음 Tab은 띄우는 사이드바의 첫 메뉴로 간다. 사이드바가 그려진 뒤 옮긴다.
+  const shouldFocusPeekMenuRef = useRef(false);
+  useEffect(() => {
+    if (!isPeeking || !shouldFocusPeekMenuRef.current) return;
+    shouldFocusPeekMenuRef.current = false;
+    peekSidebarRef.current?.querySelector<HTMLElement>('nav button')?.focus();
+  }, [isPeeking]);
+  const focusLogoutAfterToggle = () => {
+    isLogoutAfterToggleRef.current = true;
+    logoutButtonRef.current?.focus();
+  };
+  const handleToggleKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.key !== 'Tab' || event.shiftKey) return;
+    event.preventDefault();
+    focusLogoutAfterToggle();
+  };
+  const handleLogoutKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.key !== 'Tab' || !isLogoutAfterToggleRef.current) return;
+    if (event.shiftKey) {
+      event.preventDefault();
+      (isSidebarOpen ? closeSidebarButtonRef : openSidebarButtonRef).current?.focus();
+      return;
+    }
+    if (isSidebarOpen) {
+      const firstMenu = sidebarRef.current?.querySelector<HTMLElement>('nav button');
+      // 메뉴가 없는 계정(MASTER)은 브라우저 기본 순서에 맡긴다.
+      if (!firstMenu) return;
+      event.preventDefault();
+      firstMenu.focus();
+      return;
+    }
+    event.preventDefault();
+    shouldFocusPeekMenuRef.current = true;
+    setIsPeeking(true);
+  };
+
   const toggleSidebar = () => {
     // 포커스가 남은 채 사이드바를 숨기면(aria-hidden) 화면 읽기 프로그램이 숨긴 요소를 가리키고 브라우저가 경고한다.
     // 접기 전에 포커스를 빼 두고, 접힌 뒤 열기 버튼으로 옮긴다(R-16).
@@ -226,23 +284,31 @@ export default function App() {
 
   useEffect(() => {
     let isCancelled = false;
-    void restoreSession().then((restored) => {
-      if (isCancelled) return;
-      if (restored.status === 'failed') {
-        setIsRestoreFailed(true);
-        return;
-      }
-      if (restored.status === 'invalidAccount') {
-        setIsAccountInvalid(true);
-        return;
-      }
-      if (restored.status === 'ok' && !claimScreenMemory(restored.session.adminId)) {
-        setMenu({ tab: 'applicants' });
-      }
-      setSession(restored.status === 'ok' ? restored.session : null);
-    });
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const tryRestore = (retryIndex: number) => {
+      void restoreSession().then((restored) => {
+        if (isCancelled) return;
+        if (restored.status === 'failed') {
+          const delay = RESTORE_RETRY_DELAYS_MS[retryIndex];
+          if (delay === undefined) setIsRestoreFailed(true);
+          else retryTimer = setTimeout(() => tryRestore(retryIndex + 1), delay);
+          return;
+        }
+        if (restored.status === 'invalidAccount') {
+          setIsAccountInvalid(true);
+          return;
+        }
+        if (restored.status === 'ok' && !claimScreenMemory(restored.session.adminId)) {
+          setMenu({ tab: 'applicants' });
+        }
+        setSession(restored.status === 'ok' ? restored.session : null);
+      });
+    };
+    // 다시 시도 버튼(restoreAttempt > 0)은 사용자가 이미 기다린 뒤라 자동 재시도 없이 한 번만 확인한다.
+    tryRestore(restoreAttempt === 0 ? 0 : RESTORE_RETRY_DELAYS_MS.length);
     return () => {
       isCancelled = true;
+      clearTimeout(retryTimer);
     };
   }, [restoreAttempt]);
 
@@ -314,6 +380,7 @@ export default function App() {
   const handleLoginSuccess = (next: AuthSession) => {
     setRecruitments(null);
     setRecruitmentError(null);
+    setDeniedMenus({ adminId: null, keys: [] });
     // 같은 계정이 다시 로그인했으면(로그인 만료 뒤) 보던 메뉴로 돌아가고, 다른 계정이면 전체 지원 현황에서 시작한다.
     setMenu(claimScreenMemory(next.adminId) ? readMenu() : { tab: 'applicants' });
     setSession(next);
@@ -321,6 +388,8 @@ export default function App() {
 
   const moveTo = (next: Menu) => {
     const go = () => {
+      // 메뉴를 직접 누르면 권한이 바뀌었을 수 있으니 거절 기록을 비우고 다시 읽는다.
+      setDeniedMenus({ adminId: null, keys: [] });
       setMenu(next);
       setListRequest((value) => value + 1);
     };
@@ -364,7 +433,7 @@ export default function App() {
                 setSession(null);
               });
           }}
-          className="cursor-pointer rounded-sm border border-slate-300 bg-white px-4 py-2 text-[13px] font-semibold text-slate-800 hover:bg-slate-50"
+          className={RETRY_BTN}
         >
           다시 로그인
         </button>
@@ -385,7 +454,7 @@ export default function App() {
             setIsRestoreFailed(false);
             setRestoreAttempt((attempt) => attempt + 1);
           }}
-          className="cursor-pointer rounded-sm border border-slate-300 bg-white px-4 py-2 text-[13px] font-semibold text-slate-800 hover:bg-slate-50"
+          className={RETRY_BTN}
         >
           다시 시도
         </button>
@@ -407,14 +476,16 @@ export default function App() {
   if (session === undefined) {
     return (
       // 로그인 확인 "다시 시도" 뒤에는 버튼이 사라져 포커스가 body로 빠지므로, 이 표시로 옮겨 화면 읽기 프로그램이 상태를 읽게 한다.
+      // 지원자 목록 로딩(ListLoading)과 같은 모양이다. 일시 장애 자동 재시도 동안에도 이 화면이 보인다.
       <div
         role="status"
         tabIndex={-1}
         key={restoreAttempt}
         ref={restoreAttempt > 0 ? focusOnAttach : undefined}
-        className="flex h-full items-center justify-center text-sm text-slate-500"
+        className="flex h-full flex-col items-center justify-center gap-3"
       >
-        불러오는 중…
+        <LoaderCircle size={28} className="animate-spin text-slate-400" aria-hidden="true" />
+        <p className="text-sm text-slate-500">불러오는 중입니다.</p>
       </div>
     );
   }
@@ -458,10 +529,38 @@ export default function App() {
           },
         ];
 
+  const menuItems = menuGroups.flatMap((group) => group.menus.map(({ item }) => item));
+  const deniedMenuKeys = deniedMenus.adminId === session.adminId ? deniedMenus.keys : [];
+  // 목록이 403으로 거절되면 알림창으로 알리고, 아직 거절되지 않은 첫 메뉴로 옮긴다. 옮기는 동안 이어지는 거절은 알리지 않는다.
+  // 옮길 메뉴가 없으면(권한이 전혀 없는 계정은 발급하지 않아 거의 없다) 알림창의 확인을 누를 때마다 지금 메뉴를 다시 읽는다.
+  // 권한이 생기면 그대로 열리고, 아직 없으면 알림창이 다시 뜬다.
+  // true를 돌려주면 옮길 메뉴가 없다는 뜻이라 목록이 지금 메뉴를 다시 읽는다.
+  const handleForbidden = (): boolean => {
+    const key = menuKeyOf(menu);
+    const keys = deniedMenuKeys.includes(key) ? deniedMenuKeys : [...deniedMenuKeys, key];
+    const next = menuItems.find((item) => !keys.includes(menuKeyOf(item)));
+    if (deniedMenuKeys.length === 0 || !next) window.alert(FORBIDDEN_MESSAGE);
+    setDeniedMenus({ adminId: session.adminId, keys });
+    if (!next) return true;
+    setMenu(next);
+    setListRequest((value) => value + 1);
+    return false;
+  };
+
   const myTrackImage = trackImageOf(session.track);
   // 사이드바 메뉴. 붙어 있는 사이드바와 접었을 때 띄우는 사이드바가 함께 쓴다.
   const renderMenuNav = (onNavigate?: () => void) => (
-    <nav aria-label="서류 평가 메뉴" className="flex-1 space-y-2 overflow-y-auto px-3 py-3">
+    <nav
+      aria-label="서류 평가 메뉴"
+      className="flex-1 space-y-2 overflow-y-auto px-3 py-3"
+      onKeyDown={(event) => {
+        // 첫 메뉴에서 Shift+Tab은 여닫기 버튼이 아니라 그 사이의 로그아웃으로 간다.
+        if (event.key !== 'Tab' || !event.shiftKey) return;
+        if (event.target !== event.currentTarget.querySelector('button')) return;
+        event.preventDefault();
+        focusLogoutAfterToggle();
+      }}
+    >
       {menuGroups.map((group) => (
         <div key={group.title} className="space-y-0.5">
           <p className="px-2 pt-1 pb-0.5 text-[12px] font-semibold tracking-tight text-slate-500">
@@ -517,6 +616,7 @@ export default function App() {
               ref={closeSidebarButtonRef}
               type="button"
               onClick={toggleSidebar}
+              onKeyDown={handleToggleKeyDown}
               aria-label="사이드바 접기"
               // 사이드바의 Tab 위치는 연한 배경과 1px 선(ring)으로 보인다. 전역 규칙이 outline을 지워 ring을 쓴다.
               className="group flex cursor-pointer rounded-md focus-visible:bg-slate-100/70 focus-visible:ring-1 focus-visible:ring-slate-400"
@@ -554,6 +654,7 @@ export default function App() {
               ref={openSidebarButtonRef}
               type="button"
               onClick={toggleSidebar}
+              onKeyDown={handleToggleKeyDown}
               aria-label="사이드바 열기"
               className="flex cursor-pointer rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:bg-slate-100/70"
             >
@@ -569,6 +670,7 @@ export default function App() {
           />
           {/* 접었을 때 띄우는 사이드바. 본문을 밀지 않고 위에 겹쳐 미끄러져 나오고, 마우스가 벗어나면 다시 들어간다. */}
           <div
+            ref={peekSidebarRef}
             inert={!isPeeking}
             aria-hidden={!isPeeking}
             onMouseEnter={showPeek}
@@ -586,7 +688,7 @@ export default function App() {
           {!hasEvaluationAccess(session) ? (
             // 서류 평가 권한이 없는 계정(MASTER)은 403이 날 요청을 보내지 않고 목록 403과 같은 문구만 보인다.
             <p role="alert" className="text-sm text-slate-700">
-              볼 수 있는 권한이 없습니다. 권한이 필요하면 서비스운영팀에 요청해 주세요.
+              {FORBIDDEN_MESSAGE}
             </p>
           ) : hasUnknownTrack ? (
             // 부문을 모르는 계정은 메뉴가 비어 빈 화면이 되므로 이유를 본문에 알린다(V-08). 알려진 부문·ALL은 그대로다.
@@ -613,11 +715,12 @@ export default function App() {
                 setMenu({ tab: 'my', track });
               }}
               listRequest={listRequest}
+              onForbidden={handleForbidden}
             />
           )}
         </main>
-        {/* 머리는 화면 맨 위에 그리지만(order-first) 코드는 본문 뒤에 둔다. Tab이 사이드바에서 바로 본문(필터·검색·표)으로
-            가고, 로그아웃은 맨 마지막에 오게 하려는 것이다. */}
+        {/* 머리는 화면 맨 위에 그리지만(order-first) 코드는 본문 뒤에 둔다. 사이드바 메뉴 다음 Tab이 바로 본문(필터·검색·표)으로
+            가게 하려는 것이다. 로그아웃은 여닫기 버튼(로고·☰) 다음 Tab으로도 온다(handleToggleKeyDown). */}
         <header
           // 접혔을 때 왼쪽 여백을 사이드바 머리(px-4)와 같게 두어 ☰가 사이드바 로고와 같은 자리에 온다.
           className={`order-first flex h-14 shrink-0 items-center justify-between gap-4 border-b border-slate-200/80 bg-white pr-6 ${isSidebarOpen ? 'pl-6' : 'pl-4'}`}
@@ -644,9 +747,15 @@ export default function App() {
               {session.name}
             </span>
             <button
+              ref={logoutButtonRef}
               type="button"
               onClick={handleLogout}
-              className="cursor-pointer rounded-sm px-1 text-[13px] text-slate-600 transition-colors hover:text-slate-900 focus-visible:bg-slate-100/70"
+              onKeyDown={handleLogoutKeyDown}
+              onBlur={() => {
+                isLogoutAfterToggleRef.current = false;
+              }}
+              // 사이드바 메뉴처럼 Tab 위치를 연한 배경과 1px 선(ring)으로 보인다. 전역 규칙이 outline을 지워 ring을 쓴다.
+              className="cursor-pointer rounded-sm px-1 text-[13px] text-slate-600 transition-colors hover:text-slate-900 focus-visible:bg-slate-100/70 focus-visible:ring-1 focus-visible:ring-slate-400"
             >
               로그아웃
             </button>

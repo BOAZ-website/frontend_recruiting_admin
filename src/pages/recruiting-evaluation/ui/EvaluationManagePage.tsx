@@ -64,6 +64,8 @@ interface EvaluationManagePageProps {
   onOpenTrack: (track: TrackType) => void;
   /** 상단 메뉴를 누를 때마다 바뀐다. 바뀌면 지원자 상세를 닫고 목록으로 돌아간다. */
   listRequest?: number;
+  /** 목록이 403으로 거절되면 부른다. App이 알리고 다른 메뉴로 옮긴다. true면 옮길 곳이 없어 목록이 다시 읽는다. 없으면 목록 자리에 403 안내를 보인다. */
+  onForbidden?: () => boolean;
 }
 
 // 새로고침 뒤 되살릴 평가 화면. 브라우저 탭을 닫으면 사라진다(sessionStorage).
@@ -123,6 +125,7 @@ export function EvaluationManagePage({
   track,
   onOpenTrack,
   listRequest = 0,
+  onForbidden,
 }: EvaluationManagePageProps) {
   const [mainTab, setMainTab] = useState<EvaluationTab>(initialTab);
 
@@ -156,6 +159,7 @@ export function EvaluationManagePage({
   // 내 평가가 없으면 빈 폼이다(명세 §4.4, 판정·점수 기본값 없음).
   const [draft, setDraft] = useState<MyEvaluationDraft>(EMPTY_DRAFT);
   const [savedDraft, setSavedDraft] = useState<MyEvaluationDraft>(EMPTY_DRAFT);
+  const [isDraftRecovered, setIsDraftRecovered] = useState(false);
   // 저장을 한 번 눌러 검증에 걸린 뒤부터 필드 오류를 보여 준다(§7.4).
   const [showDraftErrors, setShowDraftErrors] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -296,6 +300,7 @@ export function EvaluationManagePage({
     setShowDraftErrors(false);
     setMyEvaluationError(null);
     setIsMyEvaluationLoading(true);
+    setIsDraftRecovered(false);
     try {
       const loaded = draftFromMyEvaluation(await fetchMyEvaluation(app.id));
       if (requestId !== openRequestRef.current) return;
@@ -308,15 +313,7 @@ export function EvaluationManagePage({
       });
       setDraft(recovered ?? loaded);
       setSavedDraft(loaded);
-      // 저장해야 반영된다는 안내를 놓치지 않게 다른 성공 알림(3초)보다 오래 둔다.
-      if (recovered)
-        showToast(
-          '저장하지 않은 입력을 복구했습니다. 저장해야 반영됩니다.',
-          'success',
-          'my-evaluation',
-          app.id,
-          RECOVERY_TOAST_DURATION_MS,
-        );
+      setIsDraftRecovered(recovered !== null);
     } catch (error) {
       if (requestId !== openRequestRef.current) return;
       setMyEvaluationError(error instanceof Error ? error : new Error(String(error)));
@@ -520,6 +517,7 @@ export function EvaluationManagePage({
       // 그래도 바뀐 입력이 있으면 저장하지 않은 수정으로 남긴다.
       const sent = draftFromSaveInput(input);
       setSavedDraft(sent);
+      setIsDraftRecovered(false);
       setDraft((current) => (isDraftChanged(current, draftAtSubmit) ? current : sent));
       setShowDraftErrors(false);
       return true;
@@ -581,6 +579,7 @@ export function EvaluationManagePage({
           fetchInterviewQuestions={fetchInterviewQuestions}
           isMyEvaluationLoading={isMyEvaluationLoading}
           myEvaluationError={myEvaluationError}
+          isDraftRecovered={isDraftRecovered}
           onRetryMyEvaluation={() => void handleOpenModal(selectedApplicant, modalTab, reviewQueue)}
           decision={draft.decision}
           score={draft.score}
@@ -654,6 +653,7 @@ export function EvaluationManagePage({
           visibleTracks={visibleTracks}
           canViewAllApplicants={canViewAllApplicants(account)}
           ownSummaryTrack={ownSummaryTrackOf(account)}
+          onForbidden={onForbidden}
         />
       )}
 
@@ -667,6 +667,7 @@ export function EvaluationManagePage({
           canWriteFinalDecision={canWriteFinalDecision}
           onSaveFinalDecision={handleSaveFinalDecision}
           pendingFinalDecisions={pendingFinalDecisions}
+          onForbidden={onForbidden}
         />
       )}
     </div>
