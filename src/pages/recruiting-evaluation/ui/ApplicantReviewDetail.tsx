@@ -186,8 +186,17 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
   const focusAtSubmitRef = useRef(false);
   const wasSavingRef = useRef(false);
   // 이전·다음 버튼을 눌러 시작한 저장(이동 확인 창의 "저장 후 이동")은 버튼이 잠겨 포커스가 body로 빠지므로, 끝나면 그 버튼으로 되돌린다.
-  const toolbarRef = useRef<HTMLDivElement>(null);
+  // 저장 버튼(focusAtSubmitRef)처럼 누르는 순간 버튼을 적어 둔다. 잠긴 버튼의 포커스를 브라우저가 언제 옮기는지에 기대지 않기 위해서다.
+  const navAtClickRef = useRef<HTMLElement | null>(null);
   const navButtonRef = useRef<HTMLElement | null>(null);
+  const navigateFrom = (button: HTMLElement, direction: 'PREV' | 'NEXT') => {
+    navAtClickRef.current = button;
+    p.onNavigate(direction);
+    // 저장이 시작되면 그 사이(같은 클릭의 화면 갱신)에 읽힌다. 저장 없이 옮기거나 취소했으면 다음 저장에 남지 않게 지운다.
+    setTimeout(() => {
+      navAtClickRef.current = null;
+    });
+  };
   useLayoutEffect(() => {
     const wasSaving = wasSavingRef.current;
     wasSavingRef.current = p.saving;
@@ -196,9 +205,8 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
       hadFocusInFormRef.current =
         focusAtSubmitRef.current || (form?.contains(document.activeElement) ?? false);
       focusAtSubmitRef.current = false;
-      const active = document.activeElement;
-      navButtonRef.current =
-        active instanceof HTMLElement && toolbarRef.current?.contains(active) ? active : null;
+      navButtonRef.current = navAtClickRef.current;
+      navAtClickRef.current = null;
       return;
     }
     if (p.saving || !wasSaving) return;
@@ -251,14 +259,14 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
           // 저장 중에는 이전·다음·목록 버튼처럼 탭도 잠근다(R-09).
           disabled={p.saving}
         />
-        <div ref={toolbarRef} className="review-toolbar">
+        <div className="review-toolbar">
           <span>
             {p.position} / {p.total}
           </span>
           <button
             className="review-nav-button"
             disabled={p.saving || p.total <= 1}
-            onClick={() => p.onNavigate('PREV')}
+            onClick={(event) => navigateFrom(event.currentTarget, 'PREV')}
             aria-label="이전 지원자"
             title={p.total <= 1 ? NO_OTHER_APPLICANT : '이전 지원자 (←)'}
           >
@@ -267,7 +275,7 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
           <button
             className="review-nav-button"
             disabled={p.saving || p.total <= 1}
-            onClick={() => p.onNavigate('NEXT')}
+            onClick={(event) => navigateFrom(event.currentTarget, 'NEXT')}
             aria-label="다음 지원자"
             title={p.total <= 1 ? NO_OTHER_APPLICANT : '다음 지원자 (→)'}
           >
