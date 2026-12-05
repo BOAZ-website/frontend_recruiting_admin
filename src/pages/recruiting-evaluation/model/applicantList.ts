@@ -132,7 +132,7 @@ export function hasEvaluationAccess(account: Pick<AuthSession, 'role'>): boolean
 
 /**
  * 전체 지원 현황에서 전 부문 지원서(임시저장 포함)를 보는 계정인지. 백엔드와 같이 차기대표진만이다.
- * 서비스운영팀 팀원(TEAM)은 일반 운영진처럼 본인 부문의 제출 완료만 본다.
+ * 서비스운영팀 팀원(TEAM)은 일반 운영진처럼 본인 부문 지원서(제출 완료·임시저장)만 본다.
  */
 export function canViewAllApplicants(account: Pick<AuthSession, 'role' | 'teamName'>): boolean {
   return isAllTrackViewer(account);

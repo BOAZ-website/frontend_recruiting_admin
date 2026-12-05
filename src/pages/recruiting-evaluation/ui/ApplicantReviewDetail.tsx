@@ -178,10 +178,11 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
   // 저장 중에는 입력이 잠겨 포커스가 body로 빠진다. 저장이 시작될 때 포커스가 폼 안에 있었으면, 끝난 뒤 폼으로 되돌린다.
-  // 레이아웃 이펙트는 브라우저가 잠긴 요소의 포커스를 옮기기 전에 돌아서, 저장 시작 순간의 포커스를 읽을 수 있다.
-  // 저장을 어디서 시작했든(저장 버튼, 이동 확인 창) 같은 규칙을 쓴다. 폼 밖에서 시작한 저장은 되돌리지 않는다.
+  // 저장 버튼으로 시작하면 제출 핸들러에서 먼저 기록한다. 화면이 갱신되며 버튼이 잠길 때 브라우저가 포커스를 먼저 옮길 수 있기 때문이다.
+  // 이동 확인 창 등 제출 밖에서 시작한 저장은 레이아웃 이펙트에서 읽는다. 폼 밖에서 시작한 저장은 되돌리지 않는다.
   const formRef = useRef<HTMLFormElement>(null);
   const hadFocusInFormRef = useRef(false);
+  const focusAtSubmitRef = useRef(false);
   const wasSavingRef = useRef(false);
   // 이전·다음 버튼을 눌러 시작한 저장(이동 확인 창의 "저장 후 이동")은 버튼이 잠겨 포커스가 body로 빠지므로, 끝나면 그 버튼으로 되돌린다.
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -191,7 +192,9 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
     wasSavingRef.current = p.saving;
     const form = formRef.current;
     if (p.saving && !wasSaving) {
-      hadFocusInFormRef.current = form?.contains(document.activeElement) ?? false;
+      hadFocusInFormRef.current =
+        focusAtSubmitRef.current || (form?.contains(document.activeElement) ?? false);
+      focusAtSubmitRef.current = false;
       const active = document.activeElement;
       navButtonRef.current =
         active instanceof HTMLElement && toolbarRef.current?.contains(active) ? active : null;
@@ -327,6 +330,11 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
             aria-busy={p.saving}
             onSubmit={(e) => {
               e.preventDefault();
+              focusAtSubmitRef.current = formRef.current?.contains(document.activeElement) ?? false;
+              // 검증에 막혀 저장이 시작되지 않으면 기록이 남아 다른 저장에 새지 않도록 비운다.
+              setTimeout(() => {
+                focusAtSubmitRef.current = false;
+              }, 0);
               p.onSave();
             }}
           >

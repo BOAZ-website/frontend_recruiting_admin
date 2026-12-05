@@ -177,12 +177,18 @@ export default function App() {
 
   const sidebarRef = useRef<HTMLElement>(null);
   const openSidebarButtonRef = useRef<HTMLButtonElement>(null);
-  // 접을 때 사이드바 안에 있던 포커스를 열기 버튼(☰)으로 옮길지. 버튼은 접힌 뒤에 그려지므로 그린 다음 옮긴다.
-  const shouldFocusOpenButtonRef = useRef(false);
+  const closeSidebarButtonRef = useRef<HTMLButtonElement>(null);
+  // 접거나 편 뒤 포커스를 맞은편 버튼으로 옮길지. 접으면 열기 버튼(☰), 펴면 접기 버튼(로고)으로 옮겨 Enter를 이어 눌러도
+  // 계속 접고 편다. ☰는 접힌 뒤에만 그려지고 펼 때 사라지므로, 그린 다음 옮긴다.
+  const shouldMoveToggleFocusRef = useRef(false);
+  // 접은 직후 포커스를 ☰로 옮길 때는 사이드바를 띄우지 않는다(접자마자 다시 떠오르지 않게).
+  const isMovingToggleFocusRef = useRef(false);
   useEffect(() => {
-    if (isSidebarOpen || !shouldFocusOpenButtonRef.current) return;
-    shouldFocusOpenButtonRef.current = false;
-    openSidebarButtonRef.current?.focus();
+    if (!shouldMoveToggleFocusRef.current) return;
+    shouldMoveToggleFocusRef.current = false;
+    isMovingToggleFocusRef.current = true;
+    (isSidebarOpen ? closeSidebarButtonRef : openSidebarButtonRef).current?.focus();
+    isMovingToggleFocusRef.current = false;
   }, [isSidebarOpen]);
 
   const toggleSidebar = () => {
@@ -191,7 +197,9 @@ export default function App() {
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && sidebarRef.current?.contains(focused)) {
       focused.blur();
-      shouldFocusOpenButtonRef.current = true;
+      shouldMoveToggleFocusRef.current = true;
+    } else if (focused === openSidebarButtonRef.current) {
+      shouldMoveToggleFocusRef.current = true;
     }
     setIsPeeking(false);
     setIsSidebarOpen((current) => {
@@ -470,7 +478,7 @@ export default function App() {
                   moveTo(item);
                 }}
                 // 현재 메뉴는 배경과 함께 왼쪽 표시선을 둔다(V-12). aria-current로 화면 읽기 프로그램에도 알린다.
-                className={`relative flex w-full cursor-pointer items-center rounded-lg px-2.5 py-2 text-left text-[14px] transition-all focus-visible:outline-2 focus-visible:outline-slate-400 ${
+                className={`relative flex w-full cursor-pointer items-center rounded-lg px-2.5 py-2 text-left text-[14px] transition-all focus-visible:bg-slate-100/70 focus-visible:ring-1 focus-visible:ring-slate-400 ${
                   isActive(item)
                     ? 'bg-slate-100 font-semibold text-slate-900 before:absolute before:top-1.5 before:bottom-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-slate-700'
                     : 'font-medium text-slate-600 hover:bg-slate-100/70 hover:text-slate-900'
@@ -506,10 +514,12 @@ export default function App() {
           <div className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-100 px-4">
             {/* 로고와 이름. 누르면 접힌다(Ctrl/Cmd+\ 와 같다). */}
             <button
+              ref={closeSidebarButtonRef}
               type="button"
               onClick={toggleSidebar}
               aria-label="사이드바 접기"
-              className="group flex cursor-pointer rounded-md focus-visible:outline-2 focus-visible:outline-slate-400"
+              // 사이드바의 Tab 위치는 연한 배경과 1px 선(ring)으로 보인다. 전역 규칙이 outline을 지워 ring을 쓴다.
+              className="group flex cursor-pointer rounded-md focus-visible:bg-slate-100/70 focus-visible:ring-1 focus-visible:ring-slate-400"
             >
               <span className="flex items-center gap-2">
                 <BrandLogo />
@@ -521,7 +531,35 @@ export default function App() {
         </div>
       </aside>
       {!isSidebarOpen && (
-        <>
+        // ☰와 띄우는 사이드바를 본문보다 앞에 두어, 접힌 상태에서도 Tab이 ☰ → 사이드바 메뉴 → 본문 순서로 간다.
+        // 키보드로 ☰에 오면 사이드바를 띄우고, 포커스가 ☰와 사이드바 밖으로 나가면 다시 넣는다.
+        <div
+          className="contents"
+          onFocus={(event) => {
+            if (isMovingToggleFocusRef.current || !event.target.matches(':focus-visible')) return;
+            if (peekTimerRef.current) clearTimeout(peekTimerRef.current);
+            setIsPeeking(true);
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setIsPeeking(false);
+          }}
+        >
+          {/* 접혔을 때의 ☰. 머리 왼쪽(사이드바 로고 자리)에 고정해 그린다. 마우스를 올리면 사이드바가 떠서 나오고, 누르면 다시 고정된다. */}
+          <div
+            className="fixed top-3.5 left-4 z-50"
+            onMouseEnter={showPeek}
+            onMouseLeave={hidePeek}
+          >
+            <button
+              ref={openSidebarButtonRef}
+              type="button"
+              onClick={toggleSidebar}
+              aria-label="사이드바 열기"
+              className="flex cursor-pointer rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:bg-slate-100/70"
+            >
+              <Menu size={20} aria-hidden="true" />
+            </button>
+          </div>
           {/* 왼쪽 가장자리 좁은 띠. 마우스를 대면 사이드바가 떠서 나온다. */}
           <div
             aria-hidden="true"
@@ -541,58 +579,9 @@ export default function App() {
           >
             {renderMenuNav(() => setIsPeeking(false))}
           </div>
-        </>
+        </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header
-          // 접혔을 때 왼쪽 여백을 사이드바 머리(px-4)와 같게 두어 ☰가 사이드바 로고와 같은 자리에 온다.
-          className={`flex h-14 shrink-0 items-center justify-between gap-4 border-b border-slate-200/80 bg-white pr-6 ${isSidebarOpen ? 'pl-6' : 'pl-4'}`}
-        >
-          <div className="flex min-w-0 items-center gap-2.5">
-            {/* 사이드바가 열려 있으면 비워 두고(로고·이름은 사이드바 맨 위), 접혀 있으면 ☰만 둔다.
-                ☰에 마우스를 올리면 사이드바가 떠서 나오고, 누르면 다시 고정된다. */}
-            {!isSidebarOpen && (
-              <div onMouseEnter={showPeek} onMouseLeave={hidePeek}>
-                <button
-                  ref={openSidebarButtonRef}
-                  type="button"
-                  onClick={toggleSidebar}
-                  aria-label="사이드바 열기"
-                  className="flex cursor-pointer rounded-md p-1 text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-400"
-                >
-                  <Menu size={20} aria-hidden="true" />
-                </button>
-              </div>
-            )}
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {/* 이름 앞에 본인 부문 캐릭터를 둔다. 부문이 없으면(전부문) 사람 아이콘. */}
-            <span
-              className="flex items-center gap-2 text-[18px] font-bold text-slate-900"
-              title={session.teamName}
-            >
-              {myTrackImage ? (
-                <img
-                  src={myTrackImage}
-                  alt=""
-                  width={26}
-                  height={26}
-                  className="size-[26px] rounded-full border border-slate-100/80 bg-white object-contain p-[2px] shadow-2xs"
-                />
-              ) : (
-                <User size={18} className="text-slate-700" aria-hidden="true" />
-              )}
-              {session.name}
-            </span>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="cursor-pointer rounded-sm px-1 text-[13px] text-slate-600 transition-colors hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-400"
-            >
-              로그아웃
-            </button>
-          </div>
-        </header>
         <main className="flex-1 overflow-y-auto px-8 py-7">
           {!hasEvaluationAccess(session) ? (
             // 서류 평가 권한이 없는 계정(MASTER)은 403이 날 요청을 보내지 않고 목록 403과 같은 문구만 보인다.
@@ -627,6 +616,42 @@ export default function App() {
             />
           )}
         </main>
+        {/* 머리는 화면 맨 위에 그리지만(order-first) 코드는 본문 뒤에 둔다. Tab이 사이드바에서 바로 본문(필터·검색·표)으로
+            가고, 로그아웃은 맨 마지막에 오게 하려는 것이다. */}
+        <header
+          // 접혔을 때 왼쪽 여백을 사이드바 머리(px-4)와 같게 두어 ☰가 사이드바 로고와 같은 자리에 온다.
+          className={`order-first flex h-14 shrink-0 items-center justify-between gap-4 border-b border-slate-200/80 bg-white pr-6 ${isSidebarOpen ? 'pl-6' : 'pl-4'}`}
+        >
+          {/* 왼쪽은 비워 둔다. 사이드바가 열려 있으면 로고·이름이 사이드바 맨 위에 있고, 접혀 있으면 ☰를 이 자리에 고정해 그린다(위). */}
+          <div className="flex min-w-0 items-center gap-2.5" />
+          <div className="flex shrink-0 items-center gap-1.5">
+            {/* 이름 앞에 본인 부문 캐릭터를 둔다. 부문이 없으면(전부문) 사람 아이콘. */}
+            <span
+              className="flex items-center gap-2 text-[18px] font-bold text-slate-900"
+              title={session.teamName}
+            >
+              {myTrackImage ? (
+                <img
+                  src={myTrackImage}
+                  alt=""
+                  width={26}
+                  height={26}
+                  className="size-[26px] rounded-full border border-slate-100/80 bg-white object-contain p-[2px] shadow-2xs"
+                />
+              ) : (
+                <User size={18} className="text-slate-700" aria-hidden="true" />
+              )}
+              {session.name}
+            </span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="cursor-pointer rounded-sm px-1 text-[13px] text-slate-600 transition-colors hover:text-slate-900 focus-visible:bg-slate-100/70"
+            >
+              로그아웃
+            </button>
+          </div>
+        </header>
       </div>
     </div>
   );

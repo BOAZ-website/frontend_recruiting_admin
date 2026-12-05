@@ -27,7 +27,6 @@ import {
   UNSAVED_EVALUATION_MESSAGE,
   validateMyEvaluation,
 } from '../model/myEvaluationForm';
-import { skippedIdsVisibleTo } from '../model/applicantResponse';
 import { FINAL_DECISION_SAVED_MESSAGE, finalDecisionFailureNoticeOf } from '../model/finalDecision';
 import {
   type ApplicantEvaluationDto,
@@ -46,7 +45,6 @@ import {
 import { ApplicantReviewDetail, type ReviewDetailTab } from './ApplicantReviewDetail';
 import { ApplicantsOverview } from './ApplicantsOverview';
 import { MyEvaluationList } from './MyEvaluationList';
-import { SkippedApplicantsNotice } from './SkippedApplicantsNotice';
 
 /** 제목은 상단 메뉴 이름과 같다. */
 const MAIN_TAB_TITLES: Record<EvaluationTab, string> = {
@@ -139,11 +137,8 @@ export function EvaluationManagePage({
     saveMyEvaluation,
     updateFinalDecision,
     pendingFinalDecisions,
-    skippedApplicants,
   } = useEvaluationData(recruitmentId, account.adminId);
   const visibleTracks = visibleTracksOf(account);
-  // 다른 부문 건은 알리지 않는다.
-  const skippedApplicantIds = skippedIdsVisibleTo(skippedApplicants, visibleTracks);
   const canWriteFinalDecision = canWriteFinalDecisionOf(account, track);
 
   // 부문별 서류 평가 목록의 검색·필터·정렬. 상세에서 목록으로 돌아오거나 다른 부문에 다녀와도 남도록 여기서 가진다.
@@ -569,13 +564,7 @@ export function EvaluationManagePage({
   const toastNode = <Toast toast={toast} onClose={() => setToast(null)} />;
   if (selectedApplicant)
     return (
-      // 상세 루트가 height:100%라 안내를 형제로 두면 그 높이만큼 main이 스크롤된다. 세로 flex로 묶어 안내를 뺀 나머지에 상세를 맞춘다.
-      <div className="flex h-full flex-col">
-        {skippedApplicantIds.length > 0 && (
-          <div className="mb-3 shrink-0">
-            <SkippedApplicantsNotice ids={skippedApplicantIds} variant="detail" />
-          </div>
-        )}
+      <>
         <ApplicantReviewDetail
           applicant={selectedApplicant}
           currentEvaluatorId={currentEvaluatorId}
@@ -632,7 +621,7 @@ export function EvaluationManagePage({
           total={navigableQueue.length}
         />
         {toastNode}
-      </div>
+      </>
     );
   return (
     // evaluation-scale: 서류 평가 관리 화면 공통 크기·여백 규칙(review-design.css 맨 아래, docs/screens/03-evaluation-layout.md)
@@ -656,8 +645,6 @@ export function EvaluationManagePage({
             : MAIN_TAB_TITLES[mainTab]}
         </h1>
       </div>
-
-      <SkippedApplicantsNotice ids={skippedApplicantIds} variant="list" />
 
       {mainTab === 'applicants' && (
         <ApplicantsOverview
