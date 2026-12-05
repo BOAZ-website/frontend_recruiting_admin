@@ -63,9 +63,10 @@ const MENU_KEY = 'boaz_recruit_menu';
 /** 계정 부문이 비었거나 모르는 값일 때 본문 안내(V-08). */
 const UNKNOWN_TRACK_MESSAGE =
   '계정의 부문 정보를 확인할 수 없습니다. 서비스운영팀에 문의해 주세요.';
-// 로그인 상태 확인이 일시 장애로 실패했을 때 다시 시도 안내를 띄우기 전에 자동으로 다시 확인하는 간격.
-// 배포·재시작 중 잠깐 나는 오류는 몇 초 안에 풀리므로, 대부분은 안내 없이 조금 늦게 열린다.
-const RESTORE_RETRY_DELAYS_MS = [1000, 2000, 4000];
+/** 로그인 확인이 실패했을 때 브라우저 확인 창 문구. 확인은 다시 시도, 취소는 로그인 화면이다. */
+const RESTORE_FAILED_MESSAGE = '로그인 상태를 확인하지 못했습니다. 다시 시도할까요?';
+// 배포·재시작 중 잠깐 나는 오류를 넘기려고 1초 뒤 한 번만 다시 확인한다. 브라우저가 오프라인이면 기다리지 않고 바로 묻는다.
+const RESTORE_RETRY_DELAYS_MS = [1000];
 
 // 화면 기억값을 남긴 계정 id. 다른 계정이 로그인하면 앞사람 화면 기억값을 쓰지 않고 지운다.
 const SCREEN_OWNER_KEY = 'boaz_recruit_screen_owner';
@@ -150,11 +151,11 @@ function BrandText() {
 export default function App() {
   // undefined: 새로고침 뒤 로그인 상태를 되살리는 중, null: 로그인 전.
   const [session, setSession] = useState<AuthSession | null | undefined>(undefined);
-  // 새로고침 뒤 로그인 상태를 확인하지 못했는지(연결 끊김·서버 오류). 로그인 화면 대신 다시 시도 안내를 보인다.
+  // 새로고침 뒤 로그인 상태를 확인하지 못했는지(연결 끊김·서버 오류). 브라우저 확인 창으로 다시 시도할지 묻는다.
   const [isRestoreFailed, setIsRestoreFailed] = useState(false);
   // 되살린 계정 정보가 이 화면이 아는 모양이 아닌지(모르는 역할 등). 안내 화면을 보인다.
   const [isAccountInvalid, setIsAccountInvalid] = useState(false);
-  // 다시 시도를 누를 때마다 올려 로그인 상태 확인을 다시 한다.
+  // 확인 창에서 다시 시도를 고를 때마다 올려 로그인 상태 확인을 다시 한다.
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [recruitments, setRecruitments] = useState<RecruitmentDto[] | null>(null);
   const [recruitmentError, setRecruitmentError] = useState<string | null>(null);
@@ -289,7 +290,8 @@ export default function App() {
       void restoreSession().then((restored) => {
         if (isCancelled) return;
         if (restored.status === 'failed') {
-          const delay = RESTORE_RETRY_DELAYS_MS[retryIndex];
+          // 인터넷이 끊긴 것이 확실하면(오프라인) 다시 확인해도 같으므로 바로 창으로 묻는다.
+          const delay = navigator.onLine ? RESTORE_RETRY_DELAYS_MS[retryIndex] : undefined;
           if (delay === undefined) setIsRestoreFailed(true);
           else retryTimer = setTimeout(() => tryRestore(retryIndex + 1), delay);
           return;
@@ -304,7 +306,7 @@ export default function App() {
         setSession(restored.status === 'ok' ? restored.session : null);
       });
     };
-    // 다시 시도 버튼(restoreAttempt > 0)은 사용자가 이미 기다린 뒤라 자동 재시도 없이 한 번만 확인한다.
+    // 확인 창의 다시 시도(restoreAttempt > 0)는 사용자가 이미 기다린 뒤라 자동 재시도 없이 한 번만 확인한다.
     tryRestore(restoreAttempt === 0 ? 0 : RESTORE_RETRY_DELAYS_MS.length);
     return () => {
       isCancelled = true;
@@ -312,29 +314,22 @@ export default function App() {
     };
   }, [restoreAttempt]);
 
-  // 로그인 확인 실패 화면에서 브라우저 뒤로 가기를 누르면 로그인 화면으로 간다(지원서 상세와 같은 기록 쌓기 방식).
-  // 연결이 끊겼을 수 있어 서버 로그아웃은 부르지 않는다. 다시 시도로 확인이 끝나면 쌓은 기록을 거둔다.
-  const isRestoreSettled = session !== undefined || isAccountInvalid;
-  useEffect(() => {
-    // 새로고침해도 기록의 state는 남는다. 실패 화면 때 쌓은 기록에서 다시 시작했으면 표시를 지워 처음 상태로 둔다.
-    if ((window.history.state as { restoreFailed?: boolean } | null)?.restoreFailed)
-      window.history.replaceState(null, '');
-  }, []);
-  useEffect(() => {
-    const isRestoreFailedEntry = (window.history.state as { restoreFailed?: boolean } | null)
-      ?.restoreFailed;
-    if (isRestoreFailed && !isRestoreFailedEntry)
-      window.history.pushState({ restoreFailed: true }, '');
-    if (isRestoreSettled && isRestoreFailedEntry) window.history.back();
-  }, [isRestoreFailed, isRestoreSettled]);
+  // 창은 화면을 멈추므로, 바로 띄우면 직전의 로딩 표시가 창 뒤에 남는다. 다음 그리기 뒤로 미뤄 빈 화면이 그려진 다음에 띄운다.
+  // 연결이 끊겼을 수 있어 취소해도 서버 로그아웃은 부르지 않는다. 크롬이 창을 막으면 confirm이 바로 false라 로그인 화면으로 간다.
   useEffect(() => {
     if (!isRestoreFailed) return;
-    const handlePopState = () => {
-      setIsRestoreFailed(false);
-      setSession(null);
+    let timer: number | undefined;
+    const frame = window.requestAnimationFrame(() => {
+      timer = window.setTimeout(() => {
+        setIsRestoreFailed(false);
+        if (window.confirm(RESTORE_FAILED_MESSAGE)) setRestoreAttempt((attempt) => attempt + 1);
+        else setSession(null);
+      }, 0);
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
     };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
   }, [isRestoreFailed]);
 
   useEffect(() => {
@@ -466,29 +461,12 @@ export default function App() {
     );
   }
   if (isRestoreFailed) {
-    return (
-      <main
-        role="alert"
-        className="flex h-full flex-col items-center justify-center gap-3 text-sm text-slate-700"
-      >
-        <p>로그인 상태를 확인하지 못했습니다.</p>
-        <p>네트워크 연결을 확인한 뒤 다시 시도해 주세요.</p>
-        <button
-          type="button"
-          onClick={() => {
-            setIsRestoreFailed(false);
-            setRestoreAttempt((attempt) => attempt + 1);
-          }}
-          className={RETRY_BTN}
-        >
-          다시 시도
-        </button>
-      </main>
-    );
+    // 브라우저 확인 창이 뜨는 동안은 빈 화면이다(위 effect).
+    return <main className="h-full" />;
   }
   if (session === undefined) {
     return (
-      // 로그인 확인 "다시 시도" 뒤에는 버튼이 사라져 포커스가 body로 빠지므로, 이 표시로 옮겨 화면 읽기 프로그램이 상태를 읽게 한다.
+      // 확인 창에서 다시 시도한 뒤에는 포커스가 body에 있으므로, 이 표시로 옮겨 화면 읽기 프로그램이 상태를 읽게 한다.
       // 지원자 목록 로딩(ListLoading)과 같은 모양이다. 일시 장애 자동 재시도 동안에도 이 화면이 보인다.
       <div
         role="status"
