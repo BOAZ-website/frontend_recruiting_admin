@@ -310,6 +310,31 @@ export default function App() {
     };
   }, [restoreAttempt]);
 
+  // 로그인 확인 실패 화면에서 브라우저 뒤로 가기를 누르면 로그인 화면으로 간다(지원서 상세와 같은 기록 쌓기 방식).
+  // 연결이 끊겼을 수 있어 서버 로그아웃은 부르지 않는다. 다시 시도로 확인이 끝나면 쌓은 기록을 거둔다.
+  const isRestoreSettled = session !== undefined || isAccountInvalid;
+  useEffect(() => {
+    // 새로고침해도 기록의 state는 남는다. 실패 화면 때 쌓은 기록에서 다시 시작했으면 표시를 지워 처음 상태로 둔다.
+    if ((window.history.state as { restoreFailed?: boolean } | null)?.restoreFailed)
+      window.history.replaceState(null, '');
+  }, []);
+  useEffect(() => {
+    const isRestoreFailedEntry = (window.history.state as { restoreFailed?: boolean } | null)
+      ?.restoreFailed;
+    if (isRestoreFailed && !isRestoreFailedEntry)
+      window.history.pushState({ restoreFailed: true }, '');
+    if (isRestoreSettled && isRestoreFailedEntry) window.history.back();
+  }, [isRestoreFailed, isRestoreSettled]);
+  useEffect(() => {
+    if (!isRestoreFailed) return;
+    const handlePopState = () => {
+      setIsRestoreFailed(false);
+      setSession(null);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [isRestoreFailed]);
+
   useEffect(() => {
     // 앱 시작(세션 확인 전)과 로그인 화면에 들어올 때 30분이 지난 미저장 초안을 지운다.
     if (session === undefined || session === null) purgeExpiredDrafts();

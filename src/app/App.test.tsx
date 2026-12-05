@@ -166,6 +166,8 @@ describe('로그인 상태 확인 일시 장애', () => {
     vi.useRealTimers();
     // 이 묶음에서 바꾼 응답을 지우고 맨 위 vi.mock의 기본 응답으로 돌린다.
     vi.mocked(restoreSession).mockReset();
+    // 실패 화면이 쌓은 기록이 다음 시험에 남지 않게 한다.
+    window.history.replaceState(null, '');
   });
 
   const advance = async (ms: number) => {
@@ -218,6 +220,41 @@ describe('로그인 상태 확인 일시 장애', () => {
   it('실패 화면에 연결 확인 안내를 보인다', async () => {
     await showRetryScreen();
     getByText(document, 'p', '네트워크 연결을 확인한 뒤 다시 시도해 주세요.');
+  });
+
+  it('실패 화면에서 브라우저 뒤로 가기를 누르면 로그인 화면으로 간다', async () => {
+    await showRetryScreen();
+    expect(window.history.state).toEqual({ restoreFailed: true });
+
+    window.history.replaceState(null, '');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await flush();
+
+    expect(document.body.textContent).not.toContain(RETRY_SCREEN_TEXT);
+    expect(document.querySelector('input[type="password"]')).not.toBeNull();
+  });
+
+  it('다시 시도로 로그인 확인이 끝나면 실패 화면 때 쌓은 기록을 거둔다', async () => {
+    await showRetryScreen();
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    vi.mocked(restoreSession).mockResolvedValueOnce({ status: 'ok', session: account({}) });
+    await click(getByText(document, 'button', '다시 시도'));
+    await flush();
+
+    expect(back).toHaveBeenCalledTimes(1);
+    back.mockRestore();
+  });
+
+  it('실패 화면에서 새로고침한 뒤 로그인 확인에 성공해도 뒤로 이동하지 않는다', async () => {
+    window.history.replaceState({ restoreFailed: true }, '');
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => {});
+    vi.mocked(restoreSession).mockResolvedValueOnce({ status: 'ok', session: account({}) });
+    screen = await render(<App />);
+    await flush();
+
+    expect(window.history.state).toBeNull();
+    expect(back).not.toHaveBeenCalled();
+    back.mockRestore();
   });
 
   it('"다시 시도" 뒤 로딩 표시는 role="status"이고 포커스를 받는다', async () => {
