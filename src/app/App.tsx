@@ -19,7 +19,7 @@ import {
 } from '@/pages/recruiting-evaluation/model/draftRecovery';
 import { TRACK_LABELS, type TrackType } from '@/pages/recruiting-evaluation/model/types';
 import { EvaluationManagePage } from '@/pages/recruiting-evaluation/ui/EvaluationManagePage';
-import { setAccessToken, setSessionExpiredHandler } from '@/shared/api/client';
+import { setSessionExpiredHandler } from '@/shared/api/client';
 import boazLogo from '@/shared/assets/boaz-logo.png';
 import { focusOnAttach } from '@/shared/lib/focusOnAttach';
 import { confirmLeave } from '@/shared/lib/leaveGuard';
@@ -455,18 +455,6 @@ export default function App() {
           className={RETRY_BTN}
         >
           다시 시도
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            // 연결이 끊겨 있을 수 있어 서버 로그아웃은 부르지 않는다. 이 탭의 토큰만 비우고 로그인 화면을 보인다.
-            setAccessToken(null);
-            setIsRestoreFailed(false);
-            setSession(null);
-          }}
-          className="cursor-pointer rounded-sm px-4 py-2 text-[13px] font-semibold text-slate-600 underline hover:text-slate-900"
-        >
-          로그인 화면으로
         </button>
       </main>
     );

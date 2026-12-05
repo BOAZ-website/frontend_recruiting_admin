@@ -8,7 +8,6 @@ import {
   DRAFT_TTL_MS,
   RECOVERED_DRAFTS_KEY,
 } from '@/pages/recruiting-evaluation/model/draftRecovery';
-import { getAccessToken, setAccessToken } from '@/shared/api/client';
 import {
   click,
   flush,
@@ -216,14 +215,9 @@ describe('로그인 상태 확인 일시 장애', () => {
     await advance(4000);
   };
 
-  it('실패 화면에 연결 확인 안내를 보이고, "로그인 화면으로"는 토큰을 비우고 로그인 화면으로 간다', async () => {
-    setAccessToken('stale-token');
+  it('실패 화면에 연결 확인 안내를 보인다', async () => {
     await showRetryScreen();
     getByText(document, 'p', '네트워크 연결을 확인한 뒤 다시 시도해 주세요.');
-
-    await click(getByText(document, 'button', '로그인 화면으로'));
-    expect(getAccessToken()).toBeNull();
-    expect(document.body.textContent).not.toContain(RETRY_SCREEN_TEXT);
   });
 
   it('"다시 시도" 뒤 로딩 표시는 role="status"이고 포커스를 받는다', async () => {
