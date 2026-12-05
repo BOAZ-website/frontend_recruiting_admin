@@ -16,7 +16,6 @@ import {
 } from '@/test/dom';
 
 import { EvaluationManagePage } from './EvaluationManagePage';
-import { SkippedApplicantsNotice } from './SkippedApplicantsNotice';
 
 vi.mock('@/entities/recruitment/api/recruitmentApi', () => import('@/test/fakeRecruitmentApi'));
 
@@ -471,32 +470,35 @@ describe('로그인 만료 뒤 초안 복구와 화면 기억', () => {
 });
 
 describe('잘못된 목록 응답', () => {
-  it('한 건의 상태 값만 모르면 그 건만 빼고 나머지를 그리며 뺀 지원서 id를 알린다', async () => {
-    fake.summaries = [
-      { ...fake.summaries[0], status: 'WITHDRAWN' as never },
-      ...fake.summaries.slice(1),
-    ];
+  it('지원서 식별 구조가 없으면 기존 실패 화면을 표시하고 재시도하면 복구한다', async () => {
+    fake.summaries[0] = { ...fake.summaries[0], id: undefined as never };
     await renderList();
-    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(2));
-    expect(
-      getByText(
-        document,
-        '[role="alert"]',
-        '지원서 1건(id 1)은 정보를 확인할 수 없어 목록에서 뺐습니다. 서비스운영팀에 알려 주시고, 해결 전에는 서류 평가를 마감하지 마세요.',
-      ),
-    ).toBeTruthy();
-    expect(document.querySelector('tr[aria-label="지원자1 평가 열기"]')).toBeNull();
+    await waitFor(() =>
+      getByText(document, '[role="alert"] p', '지원자 정보를 불러오지 못했습니다.'),
+    );
+    expect(document.querySelector('tbody')).toBeNull();
+    expect(document.body.textContent).not.toContain('목록에서 뺐습니다');
+    fake.reset();
+    await click(getByText(document, 'button', '다시 시도'));
+    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(3));
   });
-});
 
-describe('평가 중 목록에서 빠진 지원서', () => {
-  it('이전·다음 이동이 빠진 지원서를 건너뛰고 상세 화면에도 빠진 지원서 안내를 보인다', async () => {
-    // 새로고침으로 되살린 평가 화면의 순서(3, 2, 1)에 있는 2번 지원서가 다시 읽은 목록에서는 빠져 있다.
-    fake.summaries = [
-      fake.summaries[0],
-      { ...fake.summaries[1], status: 'WITHDRAWN' as never },
-      fake.summaries[2],
-    ];
+  it('재조회 응답의 식별 구조가 잘못되면 표 대신 실패 화면을 표시한다', async () => {
+    await renderList({ ...account, role: 'SUPER', teamName: '대표진' });
+    const button = await waitFor(() =>
+      getBySelector(document, 'button[aria-label="지원자2 최종 평가"]'),
+    );
+    fake.summaries[0] = { ...fake.summaries[0], id: undefined as never };
+    await click(button);
+    await click(getByText(document, '[role="option"]', '합격'));
+    await waitFor(() =>
+      getByText(document, '[role="alert"] p', '지원자 정보를 불러오지 못했습니다.'),
+    );
+    expect(document.querySelector('tbody')).toBeNull();
+  });
+
+  it('순회 목록에서 삭제된 지원서는 건너뛴다', async () => {
+    fake.summaries = fake.summaries.filter((item) => item.id !== 2);
     sessionStorage.setItem(
       'boaz_recruit_detail',
       JSON.stringify({
@@ -510,102 +512,18 @@ describe('평가 중 목록에서 빠진 지원서', () => {
     await renderList();
     const position = () => getBySelector(document, '.review-toolbar span').textContent?.trim();
     await waitFor(() => expect(position()).toBe('2 / 2'));
-    expect(
-      [...document.querySelectorAll('[role="alert"]')].some((el) =>
-        el.textContent?.startsWith('지원서 1건(id 2)'),
-      ),
-    ).toBe(true);
-
     await keyDown(document.body, 'ArrowLeft');
     await waitFor(() => expect(position()).toBe('1 / 2'));
   });
 
-  const skippedNotice = () =>
-    [...document.querySelectorAll('[role="alert"]')].some((el) =>
-      el.textContent?.startsWith('지원서 1건(id 1)'),
-    );
-  async function renderWithSkippedAndFailingReload(error: Error) {
-    fake.summaries = [
-      { ...fake.summaries[0], status: 'WITHDRAWN' as never },
-      ...fake.summaries.slice(1),
-    ];
-    fake.finalDecisionError = new Error('PATCH 실패');
-    await renderList({ ...account, role: 'SUPER', teamName: '대표진' });
-    const button = await waitFor(() =>
-      getBySelector(document, 'button[aria-label="지원자2 최종 평가"]'),
-    );
-    expect(skippedNotice()).toBe(true);
-    fake.listErrors = [error];
-    await click(button);
-    await click(getByText(document, '[role="option"]', '합격'));
-  }
-
-  it('표가 남는 일시 오류 재조회 실패에서는 빠진 지원서 안내도 남는다', async () => {
-    await renderWithSkippedAndFailingReload(new Error('GET 실패'));
-    await waitFor(() => getByText(document, 'button', '다시 불러오기'));
-    expect(document.querySelectorAll('tbody tr')).toHaveLength(2);
-    expect(skippedNotice()).toBe(true);
-  });
-
-  it('403으로 목록을 숨기면 빠진 지원서 안내도 숨긴다', async () => {
-    await renderWithSkippedAndFailingReload(new ApiError(403, 'ACCESS_DENIED', ''));
-    await waitFor(() => expect(document.body.textContent).toContain('볼 수 있는 권한이 없습니다.'));
-    expect(skippedNotice()).toBe(false);
-  });
-
-  it('남은 지원자가 1명이면 이전·다음 버튼이 잠기고 이유를 보인다', async () => {
-    fake.summaries = fake.summaries.map((item) =>
-      item.id === 1 ? item : { ...item, status: 'WITHDRAWN' as never },
-    );
-    sessionStorage.setItem(
-      'boaz_recruit_detail',
-      JSON.stringify({
-        recruitmentId: 3,
-        applicantId: 1,
-        tab: 'review',
-        queue: [3, 2, 1],
-        adminId: ME,
-      }),
-    );
-    await renderList();
-    await waitFor(() =>
-      expect(getBySelector(document, '.review-toolbar span').textContent?.trim()).toBe('1 / 1'),
-    );
+  it('지원자가 1명이면 순번과 기존 비활성 버튼을 유지한다', async () => {
+    fake.summaries = fake.summaries.slice(0, 1);
+    await openApplicant(1);
+    expect(getBySelector(document, '.review-toolbar span').textContent?.trim()).toBe('1 / 1');
     for (const label of ['이전 지원자', '다음 지원자']) {
-      const button = getBySelector<HTMLButtonElement>(document, `button[aria-label="${label}"]`);
-      expect(button.disabled).toBe(true);
-      expect(button.title).toBe('이동할 다른 지원자가 없습니다');
+      expect(
+        getBySelector<HTMLButtonElement>(document, `button[aria-label="${label}"]`).disabled,
+      ).toBe(true);
     }
-  });
-});
-
-describe('빠진 지원서 안내의 id 범위', () => {
-  const notice = async (count: number, variant: 'list' | 'detail' = 'list') => {
-    screen = await render(
-      <SkippedApplicantsNotice
-        ids={Array.from({ length: count }, (_, index) => index + 1)}
-        variant={variant}
-      />,
-    );
-    return getBySelector(document, '[role="alert"]').textContent ?? '';
-  };
-
-  it('id는 앞 20개만 적고 나머지는 외 N건과 표시 한도로 알린다', async () => {
-    const text = await notice(23);
-    expect(text).toContain('지원서 23건(id 1, 2,');
-    expect(text).toContain('19, 20 외 3건, 앞 20건만 표시)');
-    expect(text).not.toContain('21,');
-  });
-
-  it('경계: 정확히 20개는 외가 없고 21개는 외 1건이다', async () => {
-    expect(await notice(20)).not.toContain('외');
-    screen.unmount();
-    expect(await notice(21)).toContain('20 외 1건');
-  });
-
-  it('상세 화면에서는 이동 대상에서 뺐다고 알린다', async () => {
-    expect(await notice(1, 'detail')).toContain('이동 대상에서 뺐습니다');
-    screen.unmount();
-    expect(await notice(1)).toContain('목록에서 뺐습니다');
   });
 });
