@@ -289,7 +289,8 @@ export default function App() {
         setSession(restored.status === 'ok' ? restored.session : null);
       });
     };
-    tryRestore(0);
+    // 다시 시도 버튼(restoreAttempt > 0)은 사용자가 이미 기다린 뒤라 자동 재시도 없이 한 번만 확인한다.
+    tryRestore(restoreAttempt === 0 ? 0 : RESTORE_RETRY_DELAYS_MS.length);
     return () => {
       isCancelled = true;
       clearTimeout(retryTimer);

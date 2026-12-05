@@ -190,6 +190,26 @@ describe('로그인 상태 확인 일시 장애', () => {
     expect(restoreSession).toHaveBeenCalledTimes(4);
     expect(screen.container.textContent).toContain(RETRY_SCREEN_TEXT);
   });
+
+  it('다시 시도를 누르면 자동 재시도 없이 한 번만 확인하고, 실패하면 바로 안내를 다시 보인다', async () => {
+    vi.mocked(restoreSession).mockResolvedValue({ status: 'failed' });
+    screen = await render(<App />);
+    await advance(1000);
+    await advance(2000);
+    await advance(4000);
+    expect(restoreSession).toHaveBeenCalledTimes(4);
+
+    const retry = [...screen.container.querySelectorAll('button')].find(
+      (button) => button.textContent === '다시 시도',
+    );
+    await click(retry!);
+    await flush();
+
+    expect(restoreSession).toHaveBeenCalledTimes(5);
+    expect(screen.container.textContent).toContain(RETRY_SCREEN_TEXT);
+    await advance(7000);
+    expect(restoreSession).toHaveBeenCalledTimes(5);
+  });
 });
 
 describe('사이드바 여닫기 다음 Tab은 로그아웃', () => {
