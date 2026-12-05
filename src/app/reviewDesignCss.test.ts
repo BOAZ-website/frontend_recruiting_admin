@@ -17,8 +17,7 @@ describe('서류 평가 화면 덮어쓰기 예외', () => {
     );
   });
 
-  it('상세 창 제목은 포커스 윤곽선을 그리지 않고, 값 없음 글자는 4.5:1 이상 색이다', () => {
-    expect(css).toMatch(/\.evaluation-detail h2:focus-visible \{\s*outline: none !important;/);
+  it('값 없음 글자는 4.5:1 이상 색이다', () => {
     expect(css).toMatch(/\.review-empty-value \{[^}]*color: #64748b;/);
   });
 

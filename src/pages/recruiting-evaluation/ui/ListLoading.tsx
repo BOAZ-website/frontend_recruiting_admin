@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 
 import { ApiError } from '@/shared/api/client';
+import { focusOnAttach } from '@/shared/lib/focusOnAttach';
 import { RETRY_BTN } from '@/shared/ui/systemStyles';
 
 import { FORBIDDEN_MESSAGE, InvalidResponseError } from '../model/applicantResponse';
@@ -13,9 +14,6 @@ const RETRY_DELAY_MS = 3_000;
 const FORBIDDEN_RETRY_DELAY_MS = 1_000;
 // 이만큼 연속으로 실패하면 스피너로 계속 기다리게 두지 않고 실패 안내와 다시 시도 버튼을 보인다.
 const MAX_AUTO_RETRY_FAILURES = 3;
-
-// 요소가 화면에 붙을 때 한 번만 포커스를 받는다(autoFocus는 입력 요소에서만 동작한다).
-const focusOnAttach = (element: HTMLElement | null) => element?.focus();
 
 interface ListLoadingProps {
   /** 마지막 읽기의 오류. 다시 시도해도 안 되는 403·404는 안내를 보이고 멈추며, 나머지는 잠시 뒤 저절로 다시 읽다가 연속 3번 실패하면 멈춘다. */

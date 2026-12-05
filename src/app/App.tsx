@@ -21,6 +21,7 @@ import { TRACK_LABELS, type TrackType } from '@/pages/recruiting-evaluation/mode
 import { EvaluationManagePage } from '@/pages/recruiting-evaluation/ui/EvaluationManagePage';
 import { setAccessToken, setSessionExpiredHandler } from '@/shared/api/client';
 import boazLogo from '@/shared/assets/boaz-logo.png';
+import { focusOnAttach } from '@/shared/lib/focusOnAttach';
 import { confirmLeave } from '@/shared/lib/leaveGuard';
 import { RETRY_BTN } from '@/shared/ui/systemStyles';
 import { LoginScreen } from '@/widgets/login-modal/ui/LoginScreen';
@@ -142,9 +143,6 @@ function BrandText() {
     <span className="text-[15px] font-semibold whitespace-nowrap text-sky-950">bigdata BOAZ</span>
   );
 }
-
-// 요소가 화면에 붙을 때 한 번만 포커스를 받는다(autoFocus는 입력 요소에서만 동작한다).
-const focusOnAttach = (element: HTMLElement | null) => element?.focus();
 
 /** 서류 평가 전용 관리자 화면. 로그인 → 모집 공고 선택 → 전체 지원 현황·부문별 서류 평가. */
 export default function App() {
