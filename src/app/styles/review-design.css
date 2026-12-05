@@ -88,16 +88,16 @@
   margin-inline: -12px;
   padding-inline: 12px;
 }
-/* 테두리 안쪽 여백은 네 방향 모두 12px로 같게 둔다. 문항 사이 간격(원래 padding-top 27px)은 바깥 여백으로 옮겨,
-   앞 문항 아래 12px + 3px + 다음 문항 위 12px로 글자 사이 27px을 그대로 지킨다. 첫 문항은 원래처럼 상자 위에서 27px. */
-.evaluation-page .review-scroll[aria-labelledby='review-answers-title'] .review-question {
-  margin: 3px -12px 0;
+/* 문항 테두리 안쪽 여백은 네 방향 모두 12px로 같게 둔다(개인 평가 화면·지원서 상세 창 모두). 양옆은 12px 넓혀 글자 자리는
+   그대로이고, 두 곳 모두 바깥에 12px 이상 여백이 있어 잘리지 않는다. 문항 사이 간격은 화면별 규칙이 --question-gap으로만 정하고,
+   여기서 바깥 여백으로 바꾼다. 문항 사이: 앞 문항 아래 12px + (간격 - 24px) + 다음 문항 위 12px = 간격.
+   앞에 문항이 없는 첫 문항: (간격 - 12px) + 위 12px = 간격. */
+.evaluation-page .review-question {
+  margin: calc(var(--question-gap) - 12px) -12px 0;
   padding: 12px;
 }
-.evaluation-page
-  .review-scroll[aria-labelledby='review-answers-title']
-  .review-question:first-child {
-  margin-top: 15px;
+.evaluation-page .review-question + .review-question {
+  margin-top: calc(var(--question-gap) - 24px);
 }
 .evaluation-page input[type='range'] {
   accent-color: #777;
@@ -433,7 +433,7 @@
   color: #303236;
 }
 .review-question {
-  padding-top: 27px;
+  --question-gap: 27px;
 }
 /* 문항 라벨은 질문 위 한 줄의 보조 글씨다. 옆에 붙이면 긴 라벨이 좁은 칸에서 두 줄로 쪼개진다. */
 .review-question-title {
@@ -863,7 +863,7 @@
 }
 .evaluation-detail .review-meta + .review-question,
 .evaluation-detail .review-meta ~ div > .review-question:first-child {
-  padding-top: 22px;
+  --question-gap: 22px;
 }
 .evaluation-detail .review-meta.is-last {
   padding-bottom: 8px;
@@ -1101,7 +1101,7 @@
   font-size: calc(0.8125 * var(--u));
 }
 .evaluation-scale .review-question {
-  padding-top: calc(1.5 * var(--u));
+  --question-gap: calc(1.5 * var(--u));
 }
 .evaluation-scale .review-question-title h2 {
   font-size: var(--u);
@@ -1152,12 +1152,12 @@
 }
 /* 질문 번호 → 질문 8px, 질문 → 답변 13px, 답변 끝 → 다음 질문 번호 34px(첫 질문은 카드 제목 간격만) */
 .evaluation-scale.applicant-review .review-question {
-  padding-top: calc(2.125 * var(--u));
+  --question-gap: calc(2.125 * var(--u));
 }
 /* 답변은 불러오는 동안 흐리게 하려고 div로 한 번 감싸여 있다(ApplicantAnswersSection). */
 .evaluation-scale.applicant-review .review-scroll > .review-question:first-child,
 .evaluation-scale.applicant-review .review-scroll > div > .review-question:first-child {
-  padding-top: 0;
+  --question-gap: 12px; /* 테두리 안쪽 여백(12px)만큼만 띄운다 */
 }
 .evaluation-scale.applicant-review .review-question-title {
   margin-bottom: calc(0.8125 * var(--u));
@@ -1365,6 +1365,11 @@
 .evaluation-page .evaluation-detail button.review-close-button:hover {
   background: #f1f5f9 !important;
   color: #0f172a;
+}
+/* 위 규칙이 배경·선을 지우므로, 키보드(Tab)로 왔을 때는 다른 버튼과 같은 연한 배경과 안쪽 1px 선을 따로 둔다. */
+.evaluation-page .evaluation-detail button.review-close-button:focus-visible {
+  background: color-mix(in oklab, var(--color-slate-100) 70%, transparent) !important;
+  box-shadow: inset 0 0 0 1px var(--color-slate-400) !important;
 }
 
 /* 비어 있는 값('-'). 채워진 값보다 연하게 둔다(ValueText). */
