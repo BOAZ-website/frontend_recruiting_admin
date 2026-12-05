@@ -40,6 +40,8 @@ interface ApplicantsOverviewProps {
   canViewAllApplicants: boolean;
   /** 요약을 본인 부문 3칸으로 줄여 보일 부문(ownSummaryTrackOf). null이면 기존 6칸이다. 표시만 가르고 집계 범위는 같다. */
   ownSummaryTrack: TrackType | null;
+  /** 목록이 403으로 거절되면 부른다. true면 옮길 곳이 없어 목록을 다시 읽는다. */
+  onForbidden?: () => boolean;
 }
 
 const STATUS_FILTER_OPTIONS: readonly FilterDropdownOption<ApplicantListQuery['status']>[] = [
@@ -78,6 +80,7 @@ export function ApplicantsOverview({
   visibleTracks,
   canViewAllApplicants,
   ownSummaryTrack,
+  onForbidden,
 }: ApplicantsOverviewProps) {
   const list = useLoaded('applicants', fetchApplicants);
   const [query, setQuery] = useState<ApplicantListQuery>(DEFAULT_APPLICANT_QUERY);
@@ -133,7 +136,14 @@ export function ApplicantsOverview({
 
   // 처음 읽는 중이거나 읽지 못했으면 가운데 로딩 표시만 둔다(실패면 잠시 뒤 다시 읽는다).
   if (list.error || isFirstLoad) {
-    return <ListLoading error={list.error} isLoading={list.isLoading} onRetry={list.reload} />;
+    return (
+      <ListLoading
+        error={list.error}
+        isLoading={list.isLoading}
+        onRetry={list.reload}
+        onForbidden={onForbidden}
+      />
+    );
   }
 
   return (

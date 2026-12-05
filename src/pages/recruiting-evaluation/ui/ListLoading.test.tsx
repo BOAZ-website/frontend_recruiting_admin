@@ -3,6 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/shared/api/apiError';
+import { RETRY_BTN } from '@/shared/ui/systemStyles';
 import { click, getByText, render, type Rendered } from '@/test/dom';
 
 import { ListLoading, ListRefreshNotice } from './ListLoading';
@@ -41,6 +42,77 @@ describe('목록 불러오기 연속 실패', () => {
     await screen.rerender(view(failure(), onRetry, true));
     await screen.rerender(view(failure(), onRetry));
     expect(getByText(document, 'p', '목록을 불러오지 못했습니다.')).toBeTruthy();
+  });
+
+  it('실패 화면의 다시 시도 버튼은 로그인 확인 실패 화면과 같은 모양이다', async () => {
+    screen = await render(view(new ApiError(404, 'NOT_FOUND', ''), vi.fn()));
+    const { className } = getByText(document, 'button', '다시 시도');
+    expect(className).toBe(RETRY_BTN);
+  });
+
+  it('403이면 권한 요청 안내를 보인다', async () => {
+    screen = await render(view(new ApiError(403, 'ACCESS_DENIED', ''), vi.fn()));
+    expect(document.body.textContent).toContain('권한이 필요하면 서비스운영팀에 요청해 주세요.');
+  });
+
+  it('403을 맡길 곳(onForbidden)이 있으면 안내·버튼·로딩·자동 재시도 없이 빈 채로 한 번 넘긴다', async () => {
+    const onRetry = vi.fn();
+    const error = new ApiError(403, 'ACCESS_DENIED', '');
+    const withHandler = (onForbidden: () => boolean) => (
+      <ListLoading error={error} isLoading={false} onRetry={onRetry} onForbidden={onForbidden} />
+    );
+    const first = vi.fn(() => false);
+    screen = await render(withHandler(first));
+    // 알림창이 화면을 멈추기 전에 빈 본문이 그려지도록 다음 그리기 뒤에 넘긴다.
+    expect(screen.container.textContent).toBe('');
+    expect(first).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTime(50));
+    expect(first).toHaveBeenCalledTimes(1);
+
+    // 부르는 쪽이 새 함수를 넘겨 다시 그려도 같은 403으로 또 부르지 않는다.
+    const second = vi.fn(() => false);
+    await screen.rerender(withHandler(second));
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTime(10_000));
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
+  it('onForbidden이 true(옮길 곳 없음)를 돌려주면 확인 뒤 로딩을 1초 보이고 다시 읽고, 다시 403이면 빈 화면으로 넘긴다', async () => {
+    const onRetry = vi.fn();
+    const onForbidden = vi.fn(() => true);
+    const view403 = (error: Error, isLoading: boolean) => (
+      <ListLoading
+        error={error}
+        isLoading={isLoading}
+        onRetry={onRetry}
+        onForbidden={onForbidden}
+      />
+    );
+    const spinner = () => document.querySelector('[role="status"]');
+    const first = new ApiError(403, 'ACCESS_DENIED', '');
+    screen = await render(view403(first, false));
+    // 알림창(onForbidden) 전에는 빈 화면이다.
+    expect(screen.container.textContent).toBe('');
+    await act(async () => vi.advanceTimersByTime(50));
+    expect(onForbidden).toHaveBeenCalledTimes(1);
+
+    // 확인을 누른 뒤(onForbidden이 돌아온 뒤)에는 바로 로딩을 보이고, 1초 뒤에 다시 읽는다.
+    expect(spinner()).toBeTruthy();
+    await act(async () => vi.advanceTimersByTime(900));
+    expect(onRetry).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTime(100));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    // 다시 읽는 동안에도 로딩이다.
+    await screen.rerender(view403(first, true));
+    expect(spinner()).toBeTruthy();
+
+    // 다시 403이면 빈 화면이 된 뒤 다시 알린다.
+    await screen.rerender(view403(new ApiError(403, 'ACCESS_DENIED', ''), false));
+    expect(screen.container.textContent).toBe('');
+    await act(async () => vi.advanceTimersByTime(50));
+    expect(onForbidden).toHaveBeenCalledTimes(2);
   });
 
   it('영역에 맞는 실패 문구를 받을 수 있다', async () => {

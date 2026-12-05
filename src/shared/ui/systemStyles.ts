@@ -37,3 +37,6 @@ export const FIELD_READONLY =
 /** 입력칸 이름 옆의 작은 글자 버튼(임의 비밀번호 생성 등). */
 export const FIELD_TEXT_BTN =
   'inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-slate-500 transition-colors hover:text-slate-900';
+/** 실패 화면의 버튼(다시 시도·다시 로그인). 로그인 확인 실패 화면과 목록 실패 화면이 같은 모양을 쓴다. */
+export const RETRY_BTN =
+  'cursor-pointer rounded-sm border border-slate-300 bg-white px-4 py-2 text-[13px] font-semibold text-slate-800 hover:bg-slate-50';
