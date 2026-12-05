@@ -5,7 +5,11 @@
   color: #303236;
   font-size: 14px;
 }
-.evaluation-page [class*='text-'],
+/* 붉은 글자 클래스는 빼서 붉은 색이 보이게 한다. 현재 평가 화면에는 해당 요소가 없으며, 앞으로 붉은 글자 클래스를 쓸 때를 대비한 것이다. :where로 감싸 선택자 우선순위는 그대로 둔다. */
+.evaluation-page
+  [class*='text-']:not(
+    :where([class*='text-red-'], [class*='text-rose-'], .review-field-error, [data-error])
+  ),
 .evaluation-page [style*='color:'] {
   color: #4b4d52 !important;
 }
@@ -43,6 +47,58 @@
   border-radius: 8px;
   font-size: 13px;
 }
+/*
+ * 입력칸 포커스는 덧그리는 윤곽선 없이 원래 1px 테두리 색만 진하게 한다(클릭만 해도 포커스가 보이는 칸이라 가볍게 둔다).
+ * 위의 테두리 색 일괄 규칙과 브라우저 기본 윤곽선을 이기려고 !important를 쓴다.
+ */
+.evaluation-page :is(input, select, textarea):focus {
+  outline: none !important;
+  border-color: var(--color-slate-400) !important;
+}
+/* 필터·정렬·점수 드롭다운 버튼도 키보드(Tab)로 오면 검색칸처럼 1px 테두리 색만 진하게 한다. */
+.evaluation-page button[role='combobox']:focus-visible {
+  border-color: var(--color-slate-400) !important;
+}
+/*
+ * 그 밖의 버튼(목록으로·탭·이전/다음·이름·판정·저장)은 키보드(Tab)로 왔을 때만 사이드바처럼 1px 선과 연한 배경으로 보인다.
+ * 마우스로 누를 때는 focus-visible이 붙지 않아 보이지 않는다. 스크롤 상자 가장자리에서 잘리지 않게 선은 안쪽(inset)에 그리고,
+ * 고른 판정·탭처럼 원래 배경이 있는 버튼은 배경을 그대로 두고 선만 더한다.
+ */
+.evaluation-page button:not([role='combobox'], [role='option']):focus-visible {
+  box-shadow: inset 0 0 0 1px var(--color-slate-400) !important;
+}
+.evaluation-page
+  button:not(
+    [role='combobox'],
+    [role='option'],
+    [aria-pressed='true'],
+    [aria-selected='true']
+  ):focus-visible {
+  background-color: color-mix(in oklab, var(--color-slate-100) 70%, transparent) !important;
+}
+/* 답변의 문항 영역도 키보드(Tab)로 왔을 때만 같은 연한 배경과 안쪽 1px 선으로 보인다. */
+.evaluation-page .review-question:focus-visible {
+  border-radius: 10px;
+  background-color: color-mix(in oklab, var(--color-slate-100) 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--color-slate-400);
+}
+/* 개인 평가 화면의 답변 상자는 안쪽 여백이 0이라 선이 글자에 붙는다. 상자를 양옆으로 12px 넓히고 같은 만큼 안쪽 여백을 줘
+   글자 자리는 그대로 두고, 문항 영역은 그 여백만큼 넓혀 선과 글자 사이를 띄운다(상자 밖으로 나가지 않아 잘리지 않는다). */
+.evaluation-page .review-scroll[aria-labelledby='review-answers-title'] {
+  margin-inline: -12px;
+  padding-inline: 12px;
+}
+/* 문항 테두리 안쪽 여백은 네 방향 모두 12px로 같게 둔다(개인 평가 화면·지원서 상세 창 모두). 양옆은 12px 넓혀 글자 자리는
+   그대로이고, 두 곳 모두 바깥에 12px 이상 여백이 있어 잘리지 않는다. 문항 사이 간격은 화면별 규칙이 --question-gap으로만 정하고,
+   여기서 바깥 여백으로 바꾼다. 문항 사이: 앞 문항 아래 12px + (간격 - 24px) + 다음 문항 위 12px = 간격.
+   앞에 문항이 없는 첫 문항: (간격 - 12px) + 위 12px = 간격. */
+.evaluation-page .review-question {
+  margin: calc(var(--question-gap) - 12px) -12px 0;
+  padding: 12px;
+}
+.evaluation-page .review-question + .review-question {
+  margin-top: calc(var(--question-gap) - 24px);
+}
 .evaluation-page input[type='range'] {
   accent-color: #777;
   border: 0;
@@ -62,6 +118,10 @@
   border-bottom: 1px solid #f1f5f9 !important;
   background: #f1f5f9 !important;
   color: #020617 !important;
+}
+/* 가리킨(마우스·방향키) 항목은 테두리 없이 고른 항목보다 한 단계 진한 배경으로만 보인다. 위의 배경 일괄 규칙을 이기려고 !important를 쓴다. */
+.evaluation-page [role='option'][data-active='true'] {
+  background: var(--color-slate-200) !important;
 }
 /* 필터 드롭다운 목록은 화면 밖(document.body)에 뜨는 SelectDropdown 목록과 같은 모양으로 둔다(그림자·각진 선택지). */
 .evaluation-page [role='listbox'] {
@@ -108,6 +168,8 @@
 .review-table-scroll {
   max-height: calc(100vh - 200px);
   overflow: auto;
+  /* Tab으로 옮긴 행이 고정된 머리글(약 47px) 밑에 숨거나 상자 아래 끝에 붙지 않게 위아래로 행 한 줄만큼 여유를 둔다. */
+  scroll-padding-block: 48px;
 }
 .evaluation-page .review-table-scroll thead th {
   position: sticky;
@@ -136,11 +198,22 @@
 .evaluation-page table:has(> thead) td[data-decision='FAIL'] {
   background: #fef5f6;
 }
+/* 키보드(Tab)로 옮긴 행에서는 판정 색 칸 위에 행과 같은 회색을 반투명하게 겹쳐, 회색 띠가 끊기지 않으면서 원래 색이 살짝 비친다. */
+.evaluation-page table:has(> thead) tbody tr:focus-visible > td[data-decision] {
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--color-slate-100) 60%, transparent),
+    color-mix(in oklab, var(--color-slate-100) 60%, transparent)
+  );
+}
 .evaluation-page table:has(> thead) tbody tr + tr {
   border-top: 1px solid #e2e8f0;
 }
 .evaluation-page table:has(> thead) tbody tr:hover {
   background: #f8fafcb3;
+}
+/* 키보드(Tab)로 옮긴 행은 테두리 대신 옅은 회색 배경으로 보인다. */
+.evaluation-page table:has(> thead) tbody tr:focus-visible {
+  background: var(--color-slate-100);
 }
 /* 글자 값 열(이름·학교·전공·이메일 등)은 머리·본문 모두 왼쪽 정렬한다. 나머지 열은 위 규칙대로 가운데다. */
 .evaluation-page table:has(> thead) :is(th, td).review-cell-left {
@@ -300,7 +373,7 @@
   margin-top: 12px;
 }
 .review-record dt {
-  color: #85878c;
+  color: #73757b;
   font-size: 12px;
   padding-top: 1px;
 }
@@ -352,7 +425,7 @@
   overflow-wrap: anywhere;
 }
 .review-meta dt {
-  color: #85878c;
+  color: #73757b;
   font-size: 12px;
   margin-bottom: 3px;
 }
@@ -360,7 +433,7 @@
   color: #303236;
 }
 .review-question {
-  padding-top: 27px;
+  --question-gap: 27px;
 }
 /* 문항 라벨은 질문 위 한 줄의 보조 글씨다. 옆에 붙이면 긴 라벨이 좁은 칸에서 두 줄로 쪼개진다. */
 .review-question-title {
@@ -369,7 +442,7 @@
 .review-question-title > span {
   display: block;
   margin-bottom: 4px;
-  color: #96989d;
+  color: #73757b;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -381,7 +454,7 @@
 /* 답이 빈 문항(V-13) 제목 옆의 작은 회색 표시. */
 .review-answer-unwritten {
   margin-left: 8px;
-  color: #96989d;
+  color: #73757b;
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
@@ -790,7 +863,7 @@
 }
 .evaluation-detail .review-meta + .review-question,
 .evaluation-detail .review-meta ~ div > .review-question:first-child {
-  padding-top: 22px;
+  --question-gap: 22px;
 }
 .evaluation-detail .review-meta.is-last {
   padding-bottom: 8px;
@@ -1028,7 +1101,7 @@
   font-size: calc(0.8125 * var(--u));
 }
 .evaluation-scale .review-question {
-  padding-top: calc(1.5 * var(--u));
+  --question-gap: calc(1.5 * var(--u));
 }
 .evaluation-scale .review-question-title h2 {
   font-size: var(--u);
@@ -1079,12 +1152,12 @@
 }
 /* 질문 번호 → 질문 8px, 질문 → 답변 13px, 답변 끝 → 다음 질문 번호 34px(첫 질문은 카드 제목 간격만) */
 .evaluation-scale.applicant-review .review-question {
-  padding-top: calc(2.125 * var(--u));
+  --question-gap: calc(2.125 * var(--u));
 }
 /* 답변은 불러오는 동안 흐리게 하려고 div로 한 번 감싸여 있다(ApplicantAnswersSection). */
 .evaluation-scale.applicant-review .review-scroll > .review-question:first-child,
 .evaluation-scale.applicant-review .review-scroll > div > .review-question:first-child {
-  padding-top: 0;
+  --question-gap: 12px; /* 테두리 안쪽 여백(12px)만큼만 띄운다 */
 }
 .evaluation-scale.applicant-review .review-question-title {
   margin-bottom: calc(0.8125 * var(--u));
@@ -1214,6 +1287,13 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* 위 규칙이 선을 지우므로, 키보드(Tab)로 왔을 때는 지원자 이름 버튼과 같이 1px 선을 글자에서 4px 띄워 둔다. */
+.evaluation-page.applicant-review button.review-link-button:focus-visible,
+.evaluation-page .evaluation-detail button.review-link-button:focus-visible {
+  border-radius: 6px;
+  outline: 1px solid var(--color-slate-400) !important;
+  outline-offset: 4px;
+}
 
 /* 크게 본 운영진 평가 현황의 지원자 이름. 누르면 인적사항 창을 연다. 제목 글자 그대로 두고 마우스를 올리면 밑줄만 생긴다. */
 .evaluation-page.applicant-review button.review-name-button {
@@ -1229,6 +1309,13 @@
 .evaluation-page.applicant-review button.review-name-button:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+/* 키보드(Tab)로 오면 다른 버튼처럼 얇은 1px 선으로 보인다. 안쪽 여백이 0이라 글자에 붙지 않게 선을 4px 띄워 그린다.
+   전역 규칙의 outline: none보다 이 선택자가 구체적이라 이긴다. 크기가 바뀌지 않아 글자 자리는 그대로다. */
+.evaluation-page.applicant-review button.review-name-button:focus-visible {
+  border-radius: 6px;
+  outline: 1px solid var(--color-slate-400) !important;
+  outline-offset: 4px;
 }
 /* 이름에 마우스를 올리거나 키보드로 고르면 아래에 안내(data-tip)를 띄운다. 저장 알림(Toast)과 같은 어두운 상자 모양이다. */
 .evaluation-page button.review-name-button[data-tip] {
@@ -1286,6 +1373,11 @@
   background: #f1f5f9 !important;
   color: #0f172a;
 }
+/* 위 규칙이 배경·선을 지우므로, 키보드(Tab)로 왔을 때는 다른 버튼과 같은 연한 배경과 안쪽 1px 선을 따로 둔다. */
+.evaluation-page .evaluation-detail button.review-close-button:focus-visible {
+  background: color-mix(in oklab, var(--color-slate-100) 70%, transparent) !important;
+  box-shadow: inset 0 0 0 1px var(--color-slate-400) !important;
+}
 
 /* 비어 있는 값('-'). 채워진 값보다 연하게 둔다(ValueText). */
 .evaluation-page .review-empty-value {
@@ -1320,6 +1412,26 @@
   padding-top: 0.1px;
   padding-bottom: 7.9px;
 }
+/* 탭은 아래에만 밑줄 자리 여백(8px)이 있어 버튼 안쪽에 선을 그리면 위·옆은 붙고 아래만 뜬다. Tab으로 왔을 때는 버튼 대신
+   글자 둘레에 위아래 6px, 양옆 10px(여백 6px + 4px)로 같게 선을 그린다. 밑줄 막대 위치는 그대로다. */
+.evaluation-scale.applicant-review .review-tab-row .evaluation-underline-tabs button:focus-visible {
+  isolation: isolate; /* 아래 배경(::before, z-index -1)이 버튼 뒤 다른 영역 배경에 가려지지 않게 버튼 안에서만 깐다 */
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.evaluation-scale.applicant-review
+  .review-tab-row
+  .evaluation-underline-tabs
+  button:focus-visible::before {
+  content: '';
+  position: absolute;
+  inset: -6px -4px 2px;
+  border: 1px solid var(--color-slate-400);
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--color-slate-100) 70%, transparent);
+  pointer-events: none;
+  z-index: -1;
+}
 /* 고른 탭 밑줄은 정확히 2px 두께로, 아래 회색 선(1px)을 덮고 위로 1px 올라오게 둔다. 소수 두께면 흐릿하게 그려진다. */
 .evaluation-scale.applicant-review .review-tab-row .evaluation-underline-tabs-bar {
   bottom: -1px;
@@ -1349,6 +1461,12 @@
 .evaluation-page.applicant-review button.review-list-button:hover:not(:disabled) {
   background: #f1f5f9 !important;
   color: #0f172a;
+}
+/* 목록으로(←)·이전·다음 버튼은 위 규칙들이 배경과 선을 지우므로, 키보드(Tab)로 왔을 때의 표시를 따로 둔다(다른 버튼과 같은 모양). */
+.evaluation-page.applicant-review .review-toolbar button:focus-visible,
+.evaluation-page.applicant-review button.review-list-button:focus-visible {
+  background: color-mix(in oklab, var(--color-slate-100) 70%, transparent) !important;
+  box-shadow: inset 0 0 0 1px var(--color-slate-400) !important;
 }
 
 /* 개인 평가·운영진 평가 현황 제목: 지원자 이름 옆에 부문 태그를 둔다. 태그는 제목 글자 크기·자간을 따르지 않는다. */

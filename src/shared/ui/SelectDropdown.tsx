@@ -34,8 +34,9 @@ interface ListPosition {
 }
 
 const LIST_MAX_HEIGHT = 256;
-/** 버튼 아래 공간이 아주 좁아도 이만큼은 보이게 한다. */
-const LIST_MIN_HEIGHT = 120;
+/** 항목 한 줄 높이(py-2.5 + 글씨 + 구분선)와 목록 위아래 여백. 목록이 뜨기 전에 높이를 어림할 때 쓴다. */
+const OPTION_HEIGHT = 42;
+const LIST_PADDING = 8;
 const LIST_GAP = 6;
 const VIEWPORT_MARGIN = 8;
 
@@ -74,7 +75,12 @@ export function SelectDropdown<T extends string>({
       const rect = buttonRef.current.getBoundingClientRect();
       const spaceBelow = window.innerHeight - rect.bottom - LIST_GAP - VIEWPORT_MARGIN;
       const spaceAbove = rect.top - LIST_GAP - VIEWPORT_MARGIN;
-      const isAbove = spaceBelow < LIST_MAX_HEIGHT && spaceAbove > spaceBelow;
+      // 목록 실제 높이로 방향을 정한다. 처음 잴 때는 목록이 아직 없어 항목 수로 어림하고, 스크롤·크기 변경으로 다시 잴 때는 실제 높이를 쓴다.
+      const needed = Math.min(
+        LIST_MAX_HEIGHT,
+        listRef.current?.scrollHeight ?? options.length * OPTION_HEIGHT + LIST_PADDING,
+      );
+      const isAbove = spaceBelow < needed && spaceAbove > spaceBelow;
       const space = isAbove ? spaceAbove : spaceBelow;
       setPosition({
         ...(isAbove
@@ -82,7 +88,8 @@ export function SelectDropdown<T extends string>({
           : { top: rect.bottom + LIST_GAP }),
         left: rect.left,
         minWidth: rect.width,
-        maxHeight: Math.max(LIST_MIN_HEIGHT, Math.min(LIST_MAX_HEIGHT, space)),
+        // 공간이 거의 없거나 음수여도 한 줄은 보이게 한다(음수 max-height는 무시돼 목록이 통째로 넘친다). 나머지는 목록 안 스크롤로 닿는다.
+        maxHeight: Math.max(OPTION_HEIGHT + LIST_PADDING, Math.min(LIST_MAX_HEIGHT, space)),
       });
     };
     measure();
@@ -100,7 +107,7 @@ export function SelectDropdown<T extends string>({
       window.removeEventListener('scroll', scheduleMeasure, true);
       window.removeEventListener('resize', scheduleMeasure);
     };
-  }, [isOpen]);
+  }, [isOpen, options.length]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -167,14 +174,17 @@ export function SelectDropdown<T extends string>({
                 id={keyboard.optionId(index)}
                 role="option"
                 aria-selected={option.value === value}
+                data-active={index === keyboard.activeIndex}
                 onMouseDown={(event) => event.preventDefault()}
                 onMouseEnter={() => keyboard.setActiveIndex(index)}
                 onClick={() => select(option.value)}
                 className={`flex w-full items-center border-b border-slate-100 px-4 py-2.5 text-left text-[14px] whitespace-nowrap transition-colors duration-150 last:border-b-0 cursor-pointer ${
-                  option.value === value
-                    ? 'bg-slate-100 font-semibold text-slate-950'
-                    : 'text-slate-700'
-                } ${index === keyboard.activeIndex && option.value !== value ? 'bg-slate-50' : ''}`}
+                  index === keyboard.activeIndex
+                    ? 'bg-slate-200'
+                    : option.value === value
+                      ? 'bg-slate-100'
+                      : ''
+                } ${option.value === value ? 'font-semibold text-slate-950' : 'text-slate-700'}`}
               >
                 {option.label}
               </div>

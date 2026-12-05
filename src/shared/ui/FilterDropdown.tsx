@@ -82,14 +82,17 @@ export function FilterDropdown<T extends string>({
               id={keyboard.optionId(index)}
               role="option"
               aria-selected={option.value === value}
+              data-active={index === keyboard.activeIndex}
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => keyboard.setActiveIndex(index)}
               onClick={() => select(option.value)}
               className={`flex w-full items-center border-b border-slate-100 px-4 py-2.5 text-left text-xs whitespace-nowrap transition-colors duration-150 last:border-b-0 cursor-pointer ${
-                option.value === value
-                  ? 'bg-slate-100 font-semibold text-slate-950'
-                  : 'text-slate-700'
-              } ${index === keyboard.activeIndex && option.value !== value ? 'bg-slate-50' : ''}`}
+                index === keyboard.activeIndex
+                  ? 'bg-slate-200'
+                  : option.value === value
+                    ? 'bg-slate-100'
+                    : ''
+              } ${option.value === value ? 'font-semibold text-slate-950' : 'text-slate-700'}`}
             >
               {option.label}
             </div>

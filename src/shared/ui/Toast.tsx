@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
 
-/** 토스트 하나. id가 바뀌면 같은 문구라도 표시 시간을 다시 센다. */
+/** 토스트 하나. 성공 알림은 id가 바뀌면 같은 문구라도 표시 시간을 다시 센다. */
 export interface ToastMessage {
   id: number;
   message: string;
@@ -15,11 +16,15 @@ interface ToastProps {
 
 const TOAST_DURATION_MS = 3000;
 
-// 성공·실패 모두 같은 기본 모양이다(C-05). 실패는 화면 읽기 프로그램에 바로 알리도록 role만 다르다.
-const TOAST_CLASS = 'bg-slate-800 text-white';
+// 관리자 콘솔(frontend_admin) 토스트와 같은 색이다. 실패는 role도 alert로 달라 화면 읽기 프로그램에 바로 알린다.
+const TONE_CLASS: Record<ToastMessage['tone'], string> = {
+  success: 'bg-slate-800 text-white',
+  error: 'bg-rose-700 text-white',
+};
 
 /**
- * 화면 아래쪽에 잠깐 떴다 사라지는 알림. 저장 성공·일반 저장 실패처럼 화면을 막지 않을 안내에 쓴다.
+ * 화면 아래쪽에 뜨는 알림. 저장 성공·일반 저장 실패처럼 화면을 막지 않을 안내에 쓴다.
+ * 성공은 3초 뒤 저절로 닫히고, 실패는 닫기 버튼을 누를 때까지 남는다.
  * 화면별 스타일(예: 서류 평가의 `.evaluation-page`)의 영향을 받지 않도록 body에 그린다.
  */
 export function Toast({ toast, onClose }: ToastProps) {
@@ -29,7 +34,8 @@ export function Toast({ toast, onClose }: ToastProps) {
     onCloseRef.current = onClose;
   });
   useEffect(() => {
-    if (!toast) return;
+    // 오류 알림은 놓치지 않게 자동으로 닫지 않는다. 닫기 버튼으로만 닫는다.
+    if (!toast || toast.tone === 'error') return;
     const timer = setTimeout(() => onCloseRef.current(), TOAST_DURATION_MS);
     return () => clearTimeout(timer);
   }, [toast]);
@@ -38,9 +44,23 @@ export function Toast({ toast, onClose }: ToastProps) {
   return createPortal(
     <div
       role={toast.tone === 'error' ? 'alert' : 'status'}
-      className={`fixed bottom-6 left-1/2 z-70 -translate-x-1/2 rounded-md px-4 py-3 text-sm font-medium shadow-lg ${TOAST_CLASS}`}
+      className={`fixed bottom-6 left-1/2 z-70 -translate-x-1/2 rounded-md px-4 py-3 text-sm font-medium shadow-lg ${TONE_CLASS[toast.tone]}`}
     >
-      {toast.message}
+      {toast.tone === 'error' ? (
+        <div className="flex items-center gap-3">
+          <span>{toast.message}</span>
+          <button
+            type="button"
+            aria-label="알림 닫기"
+            onClick={onClose}
+            className="cursor-pointer rounded-sm p-0.5 hover:bg-rose-800 focus-visible:outline-white!"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      ) : (
+        toast.message
+      )}
     </div>,
     document.body,
   );
