@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { restoreSession } from '@/entities/auth/api/authApi';
 import type { AuthSession } from '@/entities/auth/model/types';
 import { fetchRecruitments } from '@/entities/recruitment/api/recruitmentApi';
 import {
   DRAFT_TTL_MS,
   RECOVERED_DRAFTS_KEY,
 } from '@/pages/recruiting-evaluation/model/draftRecovery';
-import { render, type Rendered, waitFor } from '@/test/dom';
+import { flush, render, type Rendered, waitFor } from '@/test/dom';
 
 import App from './App';
 
@@ -135,5 +136,58 @@ describe('App 계정별 처리', () => {
       event();
       expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).toBeNull();
     }
+  });
+});
+
+describe('로그인 상태 확인 일시 장애', () => {
+  const RETRY_SCREEN_TEXT = '로그인 상태를 확인하지 못했습니다.';
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.mocked(restoreSession).mockClear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    // 이 묶음에서 바꾼 응답을 지우고 맨 위 vi.mock의 기본 응답으로 돌린다.
+    vi.mocked(restoreSession).mockReset();
+  });
+
+  const advance = async (ms: number) => {
+    await vi.advanceTimersByTimeAsync(ms);
+    await flush();
+  };
+
+  it('잠깐 실패했다가 풀리면 다시 시도 안내 없이 자동으로 되살린다', async () => {
+    restored.session = account({ adminId: 2 });
+    vi.mocked(restoreSession)
+      .mockResolvedValueOnce({ status: 'failed' })
+      .mockResolvedValueOnce({ status: 'failed' });
+
+    screen = await render(<App />);
+    await flush();
+    expect(screen.container.textContent).toContain('불러오는 중');
+    expect(screen.container.textContent).not.toContain(RETRY_SCREEN_TEXT);
+
+    await advance(1000);
+    await advance(2000);
+
+    expect(restoreSession).toHaveBeenCalledTimes(3);
+    expect(screen.container.textContent).not.toContain(RETRY_SCREEN_TEXT);
+    expect(fetchRecruitments).toHaveBeenCalled();
+  });
+
+  it('자동으로 세 번 더 시도해도 실패하면 다시 시도 안내를 보인다', async () => {
+    vi.mocked(restoreSession).mockResolvedValue({ status: 'failed' });
+
+    screen = await render(<App />);
+    await advance(1000);
+    await advance(2000);
+    expect(screen.container.textContent).not.toContain(RETRY_SCREEN_TEXT);
+
+    await advance(4000);
+
+    expect(restoreSession).toHaveBeenCalledTimes(4);
+    expect(screen.container.textContent).toContain(RETRY_SCREEN_TEXT);
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Menu, User } from 'lucide-react';
+import { LoaderCircle, Menu, User } from 'lucide-react';
 
 import { INVALID_ACCOUNT_MESSAGE, logout, restoreSession } from '@/entities/auth/api/authApi';
 import type { AuthSession } from '@/entities/auth/model/types';
@@ -53,6 +53,9 @@ type Menu = { tab: 'applicants' } | { tab: 'my'; track: TrackType };
 const MENU_KEY = 'boaz_recruit_menu';
 /** 계정 부문이 비었거나 모르는 값일 때 본문 안내(V-08). */
 const UNKNOWN_TRACK_MESSAGE = '계정의 부문 정보를 확인할 수 없습니다. 관리자에게 문의해 주세요.';
+// 로그인 상태 확인이 일시 장애로 실패했을 때 다시 시도 안내를 띄우기 전에 자동으로 다시 확인하는 간격.
+// 배포·재시작 중 잠깐 나는 오류는 몇 초 안에 풀리므로, 대부분은 안내 없이 조금 늦게 열린다.
+const RESTORE_RETRY_DELAYS_MS = [1000, 2000, 4000];
 
 // 화면 기억값을 남긴 계정 id. 다른 계정이 로그인하면 앞사람 화면 기억값을 쓰지 않고 지운다.
 const SCREEN_OWNER_KEY = 'boaz_recruit_screen_owner';
@@ -223,23 +226,30 @@ export default function App() {
 
   useEffect(() => {
     let isCancelled = false;
-    void restoreSession().then((restored) => {
-      if (isCancelled) return;
-      if (restored.status === 'failed') {
-        setIsRestoreFailed(true);
-        return;
-      }
-      if (restored.status === 'invalidAccount') {
-        setIsAccountInvalid(true);
-        return;
-      }
-      if (restored.status === 'ok' && !claimScreenMemory(restored.session.adminId)) {
-        setMenu({ tab: 'applicants' });
-      }
-      setSession(restored.status === 'ok' ? restored.session : null);
-    });
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const tryRestore = (retryIndex: number) => {
+      void restoreSession().then((restored) => {
+        if (isCancelled) return;
+        if (restored.status === 'failed') {
+          const delay = RESTORE_RETRY_DELAYS_MS[retryIndex];
+          if (delay === undefined) setIsRestoreFailed(true);
+          else retryTimer = setTimeout(() => tryRestore(retryIndex + 1), delay);
+          return;
+        }
+        if (restored.status === 'invalidAccount') {
+          setIsAccountInvalid(true);
+          return;
+        }
+        if (restored.status === 'ok' && !claimScreenMemory(restored.session.adminId)) {
+          setMenu({ tab: 'applicants' });
+        }
+        setSession(restored.status === 'ok' ? restored.session : null);
+      });
+    };
+    tryRestore(0);
     return () => {
       isCancelled = true;
+      clearTimeout(retryTimer);
     };
   }, [restoreAttempt]);
 
@@ -390,8 +400,10 @@ export default function App() {
   }
   if (session === undefined) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-slate-500">
-        불러오는 중…
+      // 지원자 목록 로딩(ListLoading)과 같은 모양이다. 일시 장애 자동 재시도 동안에도 이 화면이 보인다.
+      <div role="status" className="flex h-full flex-col items-center justify-center gap-3">
+        <LoaderCircle size={28} className="animate-spin text-slate-400" aria-hidden="true" />
+        <p className="text-sm text-slate-500">불러오는 중입니다.</p>
       </div>
     );
   }
