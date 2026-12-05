@@ -12,7 +12,7 @@ export { ApiError, type HttpMethod };
 const REQUEST_TIMEOUT_MS = 10_000;
 const NETWORK_ERROR_MESSAGE = '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.';
 const REFRESH_PATH = '/api/v1/auth/admin/refresh';
-// 401이 와도 재발급하지 않고 그대로 돌려주는 요청(아이디·비밀번호 틀림, 쿠키 만료, 로그아웃). 로그아웃의 401은 logout()이 성공으로 본다.
+// 401이 와도 재발급하지 않고 그대로 돌려주는 요청. 로그아웃 실패는 logout()이 재시도 표시를 남긴다.
 const NO_RETRY_PATHS = ['/api/v1/auth/admin/login', REFRESH_PATH, '/api/v1/auth/admin/logout'];
 // 재발급에서 쿠키가 거절됐다고 보는 상태 코드. 그 밖의 실패는 일시적인 것으로 본다.
 const REJECTED_REFRESH_STATUSES = [400, 401, 403, 404];

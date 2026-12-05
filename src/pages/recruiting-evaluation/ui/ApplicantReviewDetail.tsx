@@ -63,6 +63,7 @@ interface ApplicantReviewDetailProps {
   /** 내 평가(REC-ADMIN-16)를 읽는 중이면 폼을 잠근다. */
   isMyEvaluationLoading: boolean;
   myEvaluationError: Error | null;
+  isDraftRecovered: boolean;
   onRetryMyEvaluation: () => void;
   /** 아직 고르지 않았으면 null. 저장할 때 판정이 없으면 필드 오류를 보여 준다. */
   decision: EvaluationDecision | null;
@@ -337,6 +338,14 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
                     다시 시도
                   </button>
                 </div>
+              )}
+              {p.isDraftRecovered && (
+                <p
+                  role="status"
+                  className="mb-4 rounded-lg bg-slate-100 p-3 text-sm text-slate-700"
+                >
+                  저장하지 않은 입력을 복구했습니다. 저장해야 반영됩니다.
+                </p>
               )}
               <fieldset disabled={isFormLocked} className="contents">
                 <span className="review-label">점수</span>

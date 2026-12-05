@@ -188,16 +188,14 @@ export async function restoreSession(): Promise<RestoreResult> {
  * 로그아웃한다. 서버가 Refresh Token과 쿠키를 지워야 끝난 것이므로, 서버 요청이 실패하면 오류를 던지고 토큰도 그대로 둔다.
  * (쿠키는 HttpOnly라 브라우저 코드로 지울 수 없다. 실패한 채 화면만 바꾸면 새로고침 때 다시 로그인된다.)
  * 실패하면 표시를 남겨 다음 시작 때(restoreSession) 로그아웃을 다시 시도한다.
- * 401은 쿠키까지 만료돼 서버에 로그인이 남아 있지 않은 경우라 로그아웃된 것으로 본다.
+ * 401만으로 Refresh Token 쿠키 만료를 판단할 수 없으므로 실패로 남긴다.
  */
 export async function logout(): Promise<void> {
   try {
     await api.post('/api/v1/auth/admin/logout');
   } catch (error) {
-    if (!(error instanceof ApiError && error.status === 401)) {
-      setLogoutPending(true);
-      throw error;
-    }
+    setLogoutPending(true);
+    throw error;
   }
   setLogoutPending(false);
   setAccessToken(null);

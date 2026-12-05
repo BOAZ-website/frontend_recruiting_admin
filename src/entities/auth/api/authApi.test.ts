@@ -156,6 +156,20 @@ describe('계정 응답 검증', () => {
 });
 
 describe('로그아웃 실패 표시', () => {
+  it('로그아웃의 401은 쿠키 만료로 단정하지 않고 토큰과 재시도 표시를 유지한다', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError(401, 'UNAUTHORIZED', ''));
+    await expect(logout()).rejects.toMatchObject({ status: 401 });
+    expect(setAccessToken).not.toHaveBeenCalled();
+    expect(localStorage.getItem('boaz_recruit_logout_pending')).toBe('7');
+
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    vi.mocked(api.post).mockResolvedValue(undefined);
+    await expect(restoreSession()).resolves.toEqual({ status: 'signedOut' });
+    expect(api.post).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem('boaz_recruit_logout_pending')).toBeNull();
+    expect(setAccessToken).toHaveBeenLastCalledWith(null);
+  });
+
   it('로그아웃 요청이 실패하면 다음 시작 때 로그아웃을 다시 시도해 되살리지 않는다', async () => {
     vi.mocked(api.post).mockRejectedValueOnce(new ApiError(503, 'HTTP_ERROR', ''));
     await expect(logout()).rejects.toMatchObject({ status: 503 });
