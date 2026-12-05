@@ -359,13 +359,14 @@ describe('재조회가 권한 없음(403)으로 거절될 때', () => {
     fake.listErrors = [new Error('연결 끊김')];
     await click(getByText(document, 'button', '다시 시도'));
     await waitFor(() => expect(fake.listErrors).toHaveLength(0));
-    await waitFor(() => expect(document.body.textContent).toContain('불러오는 중'));
+    // 다시 시도 뒤 한 번 실패하면 바로 실패 화면이 된다. 이때도 숨긴 표는 다시 보이지 않는다.
+    await waitFor(() => expect(document.body.textContent).toContain('목록을 불러오지 못했습니다.'));
     expect(document.querySelectorAll('tbody tr')).toHaveLength(0);
 
-    // 잠시 뒤 저절로 다시 읽어 성공하면 표가 돌아온다.
-    // 자동 재시도(3초)를 기다리므로 이 시험은 기본 제한 시간(5초)보다 넉넉히 둔다(아래 10_000).
-    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(3), 5000);
-  }, 10_000);
+    // 다시 시도해 성공하면 표가 돌아온다.
+    await click(getByText(document, 'button', '다시 시도'));
+    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(3));
+  });
 });
 
 describe('지원자 이동 키', () => {
@@ -469,20 +470,60 @@ describe('로그인 만료 뒤 초안 복구와 화면 기억', () => {
 });
 
 describe('잘못된 목록 응답', () => {
-  it('한 건의 상태 값만 모르면 그 건만 빼고 나머지를 그리며 뺀 지원서 id를 알린다', async () => {
-    fake.summaries = [
-      { ...fake.summaries[0], status: 'WITHDRAWN' as never },
-      ...fake.summaries.slice(1),
-    ];
+  it('지원서 식별 구조가 없으면 기존 실패 화면을 표시하고 재시도하면 복구한다', async () => {
+    fake.summaries[0] = { ...fake.summaries[0], id: undefined as never };
     await renderList();
-    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(2));
-    expect(
-      getByText(
-        document,
-        '[role="alert"]',
-        '지원서 1건(id 1)은 정보를 확인할 수 없어 목록에서 뺐습니다. 서비스운영팀에 알려 주시고, 해결 전에는 서류 평가를 마감하지 마세요.',
-      ),
-    ).toBeTruthy();
-    expect(document.querySelector('tr[aria-label="지원자1 평가 열기"]')).toBeNull();
+    await waitFor(() =>
+      getByText(document, '[role="alert"] p', '지원자 정보를 불러오지 못했습니다.'),
+    );
+    expect(document.querySelector('tbody')).toBeNull();
+    expect(document.body.textContent).not.toContain('목록에서 뺐습니다');
+    fake.reset();
+    await click(getByText(document, 'button', '다시 시도'));
+    await waitFor(() => expect(document.querySelectorAll('tbody tr')).toHaveLength(3));
+  });
+
+  it('재조회 응답의 식별 구조가 잘못되면 표 대신 실패 화면을 표시한다', async () => {
+    await renderList({ ...account, role: 'SUPER', teamName: '대표진' });
+    const button = await waitFor(() =>
+      getBySelector(document, 'button[aria-label="지원자2 최종 평가"]'),
+    );
+    fake.summaries[0] = { ...fake.summaries[0], id: undefined as never };
+    await click(button);
+    await click(getByText(document, '[role="option"]', '합격'));
+    await waitFor(() =>
+      getByText(document, '[role="alert"] p', '지원자 정보를 불러오지 못했습니다.'),
+    );
+    expect(document.querySelector('tbody')).toBeNull();
+  });
+
+  it('순회 목록에서 삭제된 지원서는 건너뛴다', async () => {
+    fake.summaries = fake.summaries.filter((item) => item.id !== 2);
+    sessionStorage.setItem(
+      'boaz_recruit_detail',
+      JSON.stringify({
+        recruitmentId: 3,
+        applicantId: 1,
+        tab: 'review',
+        queue: [3, 2, 1],
+        adminId: ME,
+      }),
+    );
+    await renderList();
+    const position = () => getBySelector(document, '.review-toolbar span').textContent?.trim();
+    await waitFor(() => expect(position()).toBe('2 / 2'));
+    await keyDown(document.body, 'ArrowLeft');
+    await waitFor(() => expect(position()).toBe('1 / 2'));
+  });
+
+  it('지원자가 1명이면 순번과 기존 비활성 버튼을 유지한다', async () => {
+    fake.summaries = fake.summaries.slice(0, 1);
+    await openApplicant(1);
+    expect(getBySelector(document, '.review-toolbar span').textContent?.trim()).toBe('1 / 1');
+    for (const label of ['이전 지원자', '다음 지원자']) {
+      expect(
+        getBySelector<HTMLButtonElement>(document, `button[aria-label="${label}"]`).disabled,
+      ).toBe(true);
+    }
   });
 });

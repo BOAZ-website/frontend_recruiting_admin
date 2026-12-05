@@ -187,10 +187,13 @@ export function EvaluatorResultsTab({
         </p>
       ) : error || !isLoaded ? (
         <ListLoading
+          // 지원자가 바뀌면 앞 지원자의 연속 실패 횟수가 이어지지 않게 새로 시작한다.
+          key={applicantId}
           error={error}
           isLoading={isLoading}
           onRetry={reload}
           message="평가 결과를 불러오는 중입니다."
+          failureMessage="평가 결과를 불러오지 못했습니다."
           minHeightClassName="min-h-[240px]"
         />
       ) : (

@@ -154,7 +154,7 @@ export function canWriteFinalDecisionOf(
 /** 부문 메뉴와 전체 지원 현황 목록에서 보여 줄 부문. 서버 평가 목록 API와 같은 기준이다. */
 export function visibleTracksOf(
   account: Pick<AuthSession, 'role' | 'teamName' | 'track'>,
-): TrackType[] {
+): readonly TrackType[] {
   if (!hasEvaluationAccess(account)) return [];
   if (isAllTrackViewer(account) || account.track === 'ALL') return [...TRACK_ORDER];
   return TRACK_ORDER.filter((track) => track === account.track);

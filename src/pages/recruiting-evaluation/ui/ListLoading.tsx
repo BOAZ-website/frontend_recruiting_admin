@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 
 import { ApiError } from '@/shared/api/client';
@@ -7,15 +7,19 @@ import { InvalidResponseError } from '../model/applicantResponse';
 
 // 목록을 읽지 못했을 때 다시 읽기까지 기다리는 시간.
 const RETRY_DELAY_MS = 3_000;
+// 이만큼 연속으로 실패하면 스피너로 계속 기다리게 두지 않고 실패 안내와 다시 시도 버튼을 보인다.
+const MAX_AUTO_RETRY_FAILURES = 3;
 
 interface ListLoadingProps {
-  /** 마지막 읽기의 오류. 다시 시도해도 안 되는 403·404는 안내를 보이고 멈추며, 나머지는 잠시 뒤 저절로 다시 읽는다. */
+  /** 마지막 읽기의 오류. 다시 시도해도 안 되는 403·404는 안내를 보이고 멈추며, 나머지는 잠시 뒤 저절로 다시 읽다가 연속 3번 실패하면 멈춘다. */
   error: Error | null;
   /** 지금 읽는 중인지. 읽는 동안에는 오류가 있어도 로딩 표시를 둔다. */
   isLoading: boolean;
   onRetry: () => void;
   /** 가운데에 보일 문구. 기본은 지원자 목록이다. */
   message?: string;
+  /** 연속 실패 뒤 보일 문구. 기본은 목록이다. */
+  failureMessage?: string;
   /** 표시 영역의 최소 높이. 화면 전체는 50vh, 카드 안은 더 작게 준다. */
   minHeightClassName?: string;
 }
@@ -39,17 +43,24 @@ interface ListRefreshNoticeProps {
 
 /**
  * 이미 목록을 보여 주는 중에 다시 읽기만 실패했을 때 표 위에 두는 안내(C-03). 표·필터·스크롤은 그대로 둔다.
- * 일시 오류는 기존처럼 잠시 뒤 저절로 다시 읽고, 403·404는 다시 읽지 않고 이유를 보인다.
+ * 일시 오류는 연속 3회 실패까지 재시도하고, 403·404·구조 오류는 자동 재시도하지 않음.
  */
 export function ListRefreshNotice({ error, isLoading, onRetry }: ListRefreshNoticeProps) {
   const hasError = error !== null && !isLoading;
+  const [failures, setFailures] = useState({ error: null as Error | null, count: 0 });
+  if (hasError && failures.error !== error) {
+    setFailures({ error, count: failures.count + 1 });
+  } else if (error === null && failures.count > 0) {
+    setFailures({ error: null, count: 0 });
+  }
+  const exhausted = failures.count >= MAX_AUTO_RETRY_FAILURES;
   const permanentMessage = hasError ? permanentErrorMessageOf(error) : null;
 
   useEffect(() => {
-    if (!hasError || permanentMessage) return;
+    if (!hasError || permanentMessage || exhausted) return;
     const timer = window.setTimeout(onRetry, RETRY_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [hasError, permanentMessage, onRetry]);
+  }, [hasError, permanentMessage, exhausted, onRetry]);
 
   if (!error) return null;
   return (
@@ -64,7 +75,14 @@ export function ListRefreshNotice({ error, isLoading, onRetry }: ListRefreshNoti
             '목록을 새로 불러오지 못했습니다. 마지막으로 불러온 목록을 표시합니다.')}
       </p>
       {!isLoading && (
-        <button type="button" onClick={onRetry} className="px-3">
+        <button
+          type="button"
+          onClick={() => {
+            setFailures({ error, count: MAX_AUTO_RETRY_FAILURES - 1 });
+            onRetry();
+          }}
+          className="px-3"
+        >
           다시 불러오기
         </button>
       )}
@@ -81,10 +99,21 @@ export function ListLoading({
   isLoading,
   onRetry,
   message = '지원자 목록을 불러오는 중입니다.',
+  failureMessage = '목록을 불러오지 못했습니다.',
   minHeightClassName = 'min-h-[50vh]',
 }: ListLoadingProps) {
   const hasError = error !== null && !isLoading;
-  const permanentMessage = hasError ? permanentErrorMessageOf(error) : null;
+  // 연속 실패 횟수. 새 오류가 올 때마다 하나 늘고, 읽기에 성공하면(오류가 사라짐) 0으로 돌아간다. 다시 시도를 누르면 한 번만 더 실패해도 실패 화면이 되도록 한도 직전으로 둔다.
+  const [failures, setFailures] = useState({ error: null as Error | null, count: 0 });
+  if (hasError && failures.error !== error) {
+    setFailures({ error, count: failures.count + 1 });
+  } else if (error === null && failures.count > 0) {
+    setFailures({ error: null, count: 0 });
+  }
+  const exhausted = failures.count >= MAX_AUTO_RETRY_FAILURES;
+  const permanentMessage = hasError
+    ? (permanentErrorMessageOf(error) ?? (exhausted ? failureMessage : null))
+    : null;
 
   useEffect(() => {
     if (!hasError || permanentMessage) return;
@@ -99,7 +128,15 @@ export function ListLoading({
         className={`flex ${minHeightClassName} flex-col items-center justify-center gap-3 text-sm`}
       >
         <p>{permanentMessage}</p>
-        <button type="button" onClick={onRetry} className="px-4">
+        <button
+          type="button"
+          onClick={() => {
+            // 다시 시도 뒤에는 한 번만 실패해도 바로 실패 화면을 보인다. 사용자가 이미 기다린 뒤라 또 스피너로 돌리지 않는다.
+            setFailures({ error, count: MAX_AUTO_RETRY_FAILURES - 1 });
+            onRetry();
+          }}
+          className="px-4"
+        >
           다시 시도
         </button>
       </div>

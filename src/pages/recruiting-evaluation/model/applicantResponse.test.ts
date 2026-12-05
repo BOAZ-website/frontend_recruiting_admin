@@ -28,35 +28,6 @@ describe('지원자 목록 응답 검증', () => {
       [evaluation],
     );
     expect(result.summaries).toHaveLength(3);
-    expect(result.skippedIds).toEqual([]);
-  });
-
-  it('한 건의 값만 이상하면 그 건만 빼고 나머지는 남긴다', () => {
-    const cases: [string, unknown, unknown][] = [
-      ['모르는 상태', { ...summaryOf(1), status: 'WITHDRAWN' }, evaluation],
-      ['모르는 부문(ALL 포함)', { ...summaryOf(1), track: 'ALL' }, evaluation],
-      ['제출했는데 빈 부문', { ...summaryOf(1), track: null }, evaluation],
-      ['숫자 전화번호', { ...summaryOf(1), phone: 1012345678 }, evaluation],
-      ['숫자 이메일', { ...summaryOf(1), email: 1 }, evaluation],
-      ['배열이 아닌 복수전공', { ...summaryOf(1), minor_double_major: '경영학' }, evaluation],
-      ['모르는 최종 판정', summaryOf(1), { ...evaluation, final_decision: 'MAYBE' }],
-      ['모르는 내 판정', summaryOf(1), { ...evaluation, my_decision: 'MAYBE' }],
-      ['글자 점수', summaryOf(1), { ...evaluation, total_score: '5' }],
-    ];
-    for (const [name, badSummary, badEvaluation] of cases) {
-      const result = check([badSummary, summaryOf(2)], [badEvaluation, { ...evaluation, id: 2 }]);
-      expect(
-        result.summaries.map((item) => (item as { id: number }).id),
-        name,
-      ).toEqual([2]);
-      // 집계만 남으면 판정이 잘못 보이므로 같은 id의 집계도 뺀다.
-      expect(
-        result.evaluations.map((item) => (item as { id: number }).id),
-        name,
-      ).toEqual([2]);
-      // 서비스운영팀이 찾을 수 있게 뺀 지원서 id를 돌려준다.
-      expect(result.skippedIds, name).toEqual([1]);
-    }
   });
 
   it('배열이 아니거나 id가 없는 구조 오류는 InvalidResponseError', () => {

@@ -135,8 +135,8 @@ export function EvaluationManagePage({
     saveMyEvaluation,
     updateFinalDecision,
     pendingFinalDecisions,
-    skippedApplicantIds,
   } = useEvaluationData(recruitmentId, account.adminId);
+  const visibleTracks = visibleTracksOf(account);
   const canWriteFinalDecision = canWriteFinalDecisionOf(account, track);
 
   // 부문별 서류 평가 목록의 검색·필터·정렬. 상세에서 목록으로 돌아오거나 다른 부문에 다녀와도 남도록 여기서 가진다.
@@ -405,21 +405,29 @@ export function EvaluationManagePage({
     void handleOpenModal(app, 'review', defaultOrder);
   }
 
+  // 화면을 연 뒤 다시 읽은 목록에서 빠진 지원서(값 이상 등)는 건너뛴다. 현재 지원서는 목록에 없어도 기준점으로 둔다.
+  const applicantIds = new Set(applicants.map((item) => item.id));
+  const navigableQueue = reviewQueue.filter(
+    (id) => id === selectedApplicant?.id || applicantIds.has(id),
+  );
+
   // 평가 화면의 이전·다음 이동. 화면을 연 목록 순서(reviewQueue)를 따르고, 양 끝에서는 물어본 뒤 반대쪽 끝으로 간다.
   function handleNavigateModal(direction: 'PREV' | 'NEXT') {
     if (!selectedApplicant) {
       return;
     }
-    const curIdx = reviewQueue.indexOf(selectedApplicant.id);
+    const queue = navigableQueue;
+    if (queue.length <= 1) return;
+    const curIdx = queue.indexOf(selectedApplicant.id);
     if (curIdx === -1) {
       return;
     }
     const step = direction === 'PREV' ? -1 : 1;
     // 처음에서 이전, 끝에서 다음을 누르면 반대쪽 끝으로 넘어간다. 실수로 넘어가지 않게 먼저 묻는다.
     const isWrapping =
-      reviewQueue.length > 1 &&
+      queue.length > 1 &&
       ((direction === 'PREV' && curIdx === 0) ||
-        (direction === 'NEXT' && curIdx === reviewQueue.length - 1));
+        (direction === 'NEXT' && curIdx === queue.length - 1));
     if (
       isWrapping &&
       !window.confirm(
@@ -430,7 +438,7 @@ export function EvaluationManagePage({
     ) {
       return;
     }
-    const nextId = reviewQueue[(curIdx + step + reviewQueue.length) % reviewQueue.length];
+    const nextId = queue[(curIdx + step + queue.length) % queue.length];
     const nextApp = applicants.find((item) => item.id === nextId);
     if (nextApp) void leaveAfterSave(() => void handleOpenModal(nextApp, modalTab, reviewQueue));
   }
@@ -595,8 +603,8 @@ export function EvaluationManagePage({
           onSave={() => void handleSaveMyEvaluation()}
           onBack={handleBackToList}
           onNavigate={handleNavigateModal}
-          position={reviewQueue.indexOf(selectedApplicant.id) + 1}
-          total={reviewQueue.length}
+          position={navigableQueue.indexOf(selectedApplicant.id) + 1}
+          total={navigableQueue.length}
         />
         {toastNode}
       </>
@@ -624,24 +632,12 @@ export function EvaluationManagePage({
         </h1>
       </div>
 
-      {skippedApplicantIds.length > 0 && (
-        // 값이 이상한 지원서는 목록에서 빼고 그린다. 평가에서 조용히 빠진 채 마감되지 않게 id를 적어 알린다.
-        <p
-          role="alert"
-          className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-        >
-          지원서 {skippedApplicantIds.length}건(id {skippedApplicantIds.join(', ')})은 정보를 확인할
-          수 없어 목록에서 뺐습니다. 서비스운영팀에 알려 주시고, 해결 전에는 서류 평가를 마감하지
-          마세요.
-        </p>
-      )}
-
       {mainTab === 'applicants' && (
         <ApplicantsOverview
           fetchApplicants={fetchApplicants}
           fetchAnswers={fetchAnswers}
           onEvaluate={handleEvaluateFromOverview}
-          visibleTracks={visibleTracksOf(account)}
+          visibleTracks={visibleTracks}
           canViewAllApplicants={canViewAllApplicants(account)}
           ownSummaryTrack={ownSummaryTrackOf(account)}
         />
