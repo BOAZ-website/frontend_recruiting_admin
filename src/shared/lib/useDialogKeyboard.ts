@@ -41,12 +41,14 @@ export function useDialogKeyboard(
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      const isInside = active instanceof Node && container.contains(active);
-      if (event.shiftKey && (active === first || !isInside)) {
+      // ponytail: 탭 순서에 없는 창 안 요소에서 Tab을 누르면 DOM상 다음 요소가 아니라 첫 요소로 간다. 그런 요소가 창 중간에 생기면 위치 비교로 바꾼다.
+      // 포커스가 창 밖이거나 탭 순서에 없는 요소(예: tabIndex -1인 제목)에 있으면 index가 -1이다.
+      // 그때 브라우저 기본 이동에 맡기면 Shift+Tab이 창 뒤로 빠지므로 창 안 끝 요소로 보낸다.
+      const index = focusable.indexOf(document.activeElement as HTMLElement);
+      if (event.shiftKey && index <= 0) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && (active === last || !isInside)) {
+      } else if (!event.shiftKey && (index === -1 || index === focusable.length - 1)) {
         event.preventDefault();
         first.focus();
       }

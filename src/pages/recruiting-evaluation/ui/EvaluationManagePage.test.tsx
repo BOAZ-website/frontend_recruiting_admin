@@ -155,6 +155,90 @@ describe('운영진 평가 현황 본인 행 편집', () => {
   });
 });
 
+describe('저장 중 표시와 포커스', () => {
+  async function startSaving() {
+    let release = () => {};
+    fake.saveGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await openApplicant(1);
+    await typeInto(memoField(), '새 메모');
+    const save = getByText(document, 'button', '저장하기');
+    save.focus();
+    await click(save);
+    await waitFor(() => expect(fake.saved).toHaveLength(1));
+    // 브라우저는 잠긴 요소의 포커스를 body로 보낸다. jsdom은 그러지 않아 body로 직접 옮겨 흉내 낸다.
+    document.body.tabIndex = -1;
+    document.body.focus();
+    document.body.removeAttribute('tabindex');
+    return release;
+  }
+  const form = () => getBySelector(document, 'form[aria-label="개인 평가"]');
+
+  it('저장 중에는 aria-busy와 "저장 중…" 문구가 보이고, 끝나면 사라진다', async () => {
+    const release = await startSaving();
+    expect(form().getAttribute('aria-busy')).toBe('true');
+    expect(form().querySelector('button[type="submit"]')?.textContent).toContain('저장 중…');
+    release();
+    await waitFor(() => expect(form().getAttribute('aria-busy')).toBe('false'));
+    expect(form().querySelector('button[type="submit"]')?.textContent).toBe('저장하기');
+  });
+
+  it('저장에 성공하면 body에 빠진 포커스를 고른 판정 버튼으로 되돌린다(저장 버튼은 잠김)', async () => {
+    const release = await startSaving();
+    expect(document.activeElement).toBe(document.body);
+    release();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(form().querySelector('button[aria-pressed="true"]')),
+    );
+    expect(document.activeElement?.tagName).toBe('BUTTON');
+  });
+
+  it('답변·입력 스크롤 상자는 Tab 순서에 들지 않는다', async () => {
+    await openApplicant(1);
+    for (const box of document.querySelectorAll('.review-scroll')) {
+      expect(box.hasAttribute('tabindex')).toBe(false);
+    }
+  });
+
+  it('저장 버튼이 잠기는 순간 포커스를 잃어도, 저장에 실패하면 다시 켜진 저장 버튼으로 돌아온다', async () => {
+    fake.saveError = new Error('500');
+    let release = () => {};
+    fake.saveGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await openApplicant(1);
+    await typeInto(memoField(), '실패할 메모');
+    const save = getByText(document, 'button', '저장하기');
+    save.focus();
+    // 브라우저는 버튼이 잠기는 즉시(화면 갱신 중) 포커스를 body로 보낸다. disabled 속성이 붙는 시점에 blur해 그 순서를 흉내 낸다.
+    const setAttribute = save.setAttribute.bind(save);
+    save.setAttribute = (name: string, value: string) => {
+      // jsdom은 잠긴 요소를 blur하지 않아 잠그기 직전에 blur한다.
+      if (name === 'disabled' && document.activeElement === save) save.blur();
+      setAttribute(name, value);
+    };
+    await click(save);
+    expect(form().getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(document.body);
+    release();
+    await waitFor(() => expect(form().getAttribute('aria-busy')).toBe('false'));
+    expect(save).toHaveProperty('disabled', false);
+    expect(document.activeElement).toBe(save);
+  });
+
+  it('저장 중 다른 곳으로 옮긴 포커스는 건드리지 않는다', async () => {
+    const release = await startSaving();
+    const outside = document.createElement('input');
+    document.body.appendChild(outside);
+    outside.focus();
+    release();
+    await waitFor(() => expect(form().getAttribute('aria-busy')).toBe('false'));
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+  });
+});
+
 describe('입력 길이와 저장 실패', () => {
   const over = '가'.repeat(20_001);
 

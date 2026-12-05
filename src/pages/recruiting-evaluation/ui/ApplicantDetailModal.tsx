@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
 import { useDialogKeyboard } from '@/shared/lib/useDialogKeyboard';
@@ -32,7 +32,16 @@ export function ApplicantDetailModal({
   const panelRef = useRef<HTMLDivElement>(null);
   // 바깥 배경에서 누르기 시작해 바깥에서 뗐을 때만 닫는다. 창 안에서 글자를 끌어 선택하다 바깥에서 떼도 닫히지 않는다.
   const isBackdropPressRef = useRef(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   useDialogKeyboard(panelRef, onClose);
+  // 열면 제목으로 포커스를 옮기고, 닫으면 열기 전 요소로 돌려 준다(그 요소가 아직 화면에 있을 때만).
+  useEffect(() => {
+    const opener = document.activeElement;
+    titleRef.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
   const titleId = `applicant-detail-${applicant.id}`;
 
   const infoFields = applicantInfoFields(applicant);
@@ -57,7 +66,7 @@ export function ApplicantDetailModal({
         className={`evaluation-detail flex max-h-[90vh] flex-col overflow-hidden rounded-lg border border-slate-200 bg-white ${withAnswers ? 'w-min max-w-full min-w-[min(48rem,100%)]' : 'w-full max-w-[640px]'}`}
       >
         <div className="evaluation-detail-header flex items-center justify-between">
-          <h2 id={titleId} className="text-[21px] font-bold">
+          <h2 ref={titleRef} id={titleId} tabIndex={-1} className="text-[21px] font-bold">
             {displayValue(applicant.name)}
           </h2>
           <button
@@ -71,8 +80,12 @@ export function ApplicantDetailModal({
         </div>
 
         <div className="overflow-y-auto px-[24px] pt-[12px] pb-4">
-          {/* 답변이 없으면 인적사항이 마지막이라 아래 구분선을 두지 않는다. */}
-          <dl className={`review-meta ${withAnswers ? '' : 'is-last'}`}>
+          {/* 답변이 없으면 인적사항이 마지막이라 아래 구분선을 두지 않는다. 답변 문항처럼 키보드(Tab)로 인적사항 묶음에 멈춰 읽을 수 있다. */}
+          <dl
+            className={`review-meta ${withAnswers ? '' : 'is-last'}`}
+            tabIndex={0}
+            aria-label="인적사항"
+          >
             {infoFields.map(([label, value]) => (
               <div key={label}>
                 <dt>{label}</dt>
