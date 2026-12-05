@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/shared/api/apiError';
 import { click, getByText, render, type Rendered } from '@/test/dom';
 
-import { ListLoading } from './ListLoading';
+import { ListLoading, ListRefreshNotice } from './ListLoading';
 
 let screen: Rendered;
 
@@ -65,5 +65,42 @@ describe('목록 불러오기 연속 실패', () => {
     // key가 바뀌면(다른 지원자) 실패 횟수가 이어지지 않고 새로 센다.
     await screen.rerender(withMessage(2, failure()));
     expect(document.querySelector('[role="status"]')).not.toBeNull();
+  });
+});
+
+describe('기존 목록 재조회 제한', () => {
+  const refresh = (error: Error | null, retry: () => void, isLoading = false) => (
+    <ListRefreshNotice error={error} isLoading={isLoading} onRetry={retry} />
+  );
+
+  it('연속 3회 실패하면 멈추고 수동 재시도 실패 뒤에도 자동 반복하지 않는다', async () => {
+    const retry = vi.fn();
+    screen = await render(refresh(failure(), retry));
+    for (const count of [1, 2]) {
+      await act(async () => vi.advanceTimersByTime(3000));
+      expect(retry).toHaveBeenCalledTimes(count);
+      const error = failure();
+      await screen.rerender(refresh(error, retry, true));
+      await screen.rerender(refresh(error, retry));
+    }
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(retry).toHaveBeenCalledTimes(2);
+    expect(document.body.textContent).toContain('마지막으로 불러온 목록을 표시합니다.');
+    await click(getByText(document, 'button', '다시 불러오기'));
+    expect(retry).toHaveBeenCalledTimes(3);
+    const error = failure();
+    await screen.rerender(refresh(error, retry, true));
+    await screen.rerender(refresh(error, retry));
+    await act(async () => vi.advanceTimersByTime(30_000));
+    expect(retry).toHaveBeenCalledTimes(3);
+  });
+
+  it('재조회에 성공하면 실패 횟수를 초기화한다', async () => {
+    const retry = vi.fn();
+    screen = await render(refresh(failure(), retry));
+    await screen.rerender(refresh(null, retry));
+    await screen.rerender(refresh(failure(), retry));
+    await act(async () => vi.advanceTimersByTime(3000));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });
