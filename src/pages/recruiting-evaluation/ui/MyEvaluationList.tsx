@@ -2,7 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '@/shared/api/client';
-import { openRowOnKey } from '@/shared/lib/rowKeyboard';
+import { centerRowOnKeyboardFocus, openRowOnKey } from '@/shared/lib/rowKeyboard';
 import { useLoaded } from '@/shared/lib/useLoaded';
 import { FilterDropdown, type FilterDropdownOption } from '@/shared/ui/FilterDropdown';
 import { SearchInput } from '@/shared/ui/SearchInput';
@@ -258,6 +258,7 @@ export function MyEvaluationList({
                     aria-label={`${displayValue(applicant.name)} 평가 열기`}
                     onClick={() => handleOpen(applicant.id)}
                     onKeyDown={openRowOnKey(() => handleOpen(applicant.id))}
+                    onFocus={centerRowOnKeyboardFocus}
                     className="cursor-pointer"
                   >
                     <td className="px-4 font-semibold break-keep wrap-break-word">
