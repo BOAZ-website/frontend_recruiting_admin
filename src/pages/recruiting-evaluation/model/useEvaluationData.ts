@@ -4,11 +4,7 @@ import * as recruitmentApi from '@/entities/recruitment/api/recruitmentApi';
 import { ApiError } from '@/shared/api/client';
 
 import { tableLayoutOf } from './applicantList';
-import {
-  checkApplicantResponses,
-  InvalidResponseError,
-  type SkippedApplicant,
-} from './applicantResponse';
+import { checkApplicantResponses } from './applicantResponse';
 import { applyMyEvaluation } from './myEvaluationForm';
 import type {
   ApplicantAnswerDto,
@@ -52,11 +48,6 @@ export interface EvaluationDataState {
    * 그 행을 잠그고 고른 값을 보이도록 화면 밖에서 가진다(V-10).
    */
   pendingFinalDecisions: Readonly<Record<number, EvaluationDecision>>;
-  /**
-   * 지금 화면에 그려진 목록(applicants)에서 값이 이상해 뺀 지원서. 목록을 새 값으로 바꿀 때만 함께 바뀌고,
-   * 다시 읽기에 일시 실패해 기존 목록을 그대로 두는 동안은 그대로다. 비어 있지 않으면 화면 위에 알린다.
-   */
-  skippedApplicants: readonly SkippedApplicant[];
 }
 
 /** 지원서 요약(DRAFT 포함)에 평가 집계를 붙인다. 집계가 없는 지원서는 빈 집계다. */
@@ -118,7 +109,6 @@ export async function settleBoth<A, B>(a: Promise<A>, b: Promise<B>): Promise<[A
 /** 공고 하나의 서류 평가 데이터를 서버에서 읽고 쓴다. recruitmentId가 바뀌면 화면을 key로 새로 만든다. */
 export function useEvaluationData(recruitmentId: number, adminId: number): EvaluationDataState {
   const [applicants, setApplicants] = useState<ApplicantEvaluationDto[]>([]);
-  const [skippedApplicants, setSkippedApplicants] = useState<readonly SkippedApplicant[]>([]);
   // 저장과 겹쳐 쓰지 못한 조회는 지금 목록을 그대로 돌려준다. 그때 읽을 수 있게 마지막 목록을 가진다.
   const applicantsRef = useRef(applicants);
   useEffect(() => {
@@ -131,33 +121,19 @@ export function useEvaluationData(recruitmentId: number, adminId: number): Evalu
 
   const fetchApplicants = useCallback(async (): Promise<ApplicantEvaluationDto[]> => {
     const requestId = ++fetchRequestRef.current;
-    try {
-      const loaded = await loadAfterSaves(
-        () =>
-          settleBoth(
-            recruitmentApi.fetchApplicantSummaries(recruitmentId),
-            recruitmentApi.fetchApplicantEvaluations(recruitmentId),
-          ),
-        () => saveGenerationRef.current,
-      );
-      // 저장과 계속 겹쳐 쓰지 못했다. 저장 결과를 확인한 지금 목록을 두고 다음 조회에 맡긴다.
-      if (!loaded) return applicantsRef.current;
-      // 구조가 틀리면 목록 영역에 '지원자 정보를 불러오지 못했습니다.'를 보이고, 값이 이상한 지원서는 그 건만 빼고 그린다.
-      const checked = checkApplicantResponses(...loaded);
-      const merged = mergeApplicants(checked.summaries, checked.evaluations);
-      if (requestId === fetchRequestRef.current) {
-        setApplicants(merged);
-        setSkippedApplicants(checked.skipped);
-      }
-      return merged;
-    } catch (error) {
-      // 일시 오류면 화면은 기존 목록을 그대로 두므로 안내도 그대로 둔다. 목록을 숨기는 오류(403·404·응답 모양 오류)면 안내도 숨긴다.
-      const hidesList =
-        error instanceof InvalidResponseError ||
-        (error instanceof ApiError && (error.status === 403 || error.status === 404));
-      if (hidesList && requestId === fetchRequestRef.current) setSkippedApplicants([]);
-      throw error;
-    }
+    const loaded = await loadAfterSaves(
+      () =>
+        settleBoth(
+          recruitmentApi.fetchApplicantSummaries(recruitmentId),
+          recruitmentApi.fetchApplicantEvaluations(recruitmentId),
+        ),
+      () => saveGenerationRef.current,
+    );
+    if (!loaded) return applicantsRef.current;
+    const checked = checkApplicantResponses(...loaded);
+    const merged = mergeApplicants(checked.summaries, checked.evaluations);
+    if (requestId === fetchRequestRef.current) setApplicants(merged);
+    return merged;
   }, [recruitmentId]);
 
   // 표 문항의 줄·칸은 답변 API에 없어 공고 문항 목록에서 가져온다. 공고마다 한 번만 읽는다.
@@ -261,6 +237,5 @@ export function useEvaluationData(recruitmentId: number, adminId: number): Evalu
     saveMyEvaluation,
     updateFinalDecision,
     pendingFinalDecisions,
-    skippedApplicants,
   };
 }

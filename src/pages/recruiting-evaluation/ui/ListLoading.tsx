@@ -44,17 +44,24 @@ interface ListRefreshNoticeProps {
 
 /**
  * 이미 목록을 보여 주는 중에 다시 읽기만 실패했을 때 표 위에 두는 안내(C-03). 표·필터·스크롤은 그대로 둔다.
- * 일시 오류는 기존처럼 잠시 뒤 저절로 다시 읽고, 403·404는 다시 읽지 않고 이유를 보인다.
+ * 일시 오류는 연속 3회 실패까지 재시도하고, 403·404·구조 오류는 자동 재시도하지 않음.
  */
 export function ListRefreshNotice({ error, isLoading, onRetry }: ListRefreshNoticeProps) {
   const hasError = error !== null && !isLoading;
+  const [failures, setFailures] = useState({ error: null as Error | null, count: 0 });
+  if (hasError && failures.error !== error) {
+    setFailures({ error, count: failures.count + 1 });
+  } else if (error === null && failures.count > 0) {
+    setFailures({ error: null, count: 0 });
+  }
+  const exhausted = failures.count >= MAX_AUTO_RETRY_FAILURES;
   const permanentMessage = hasError ? permanentErrorMessageOf(error) : null;
 
   useEffect(() => {
-    if (!hasError || permanentMessage) return;
+    if (!hasError || permanentMessage || exhausted) return;
     const timer = window.setTimeout(onRetry, RETRY_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [hasError, permanentMessage, onRetry]);
+  }, [hasError, permanentMessage, exhausted, onRetry]);
 
   if (!error) return null;
   return (
@@ -69,7 +76,14 @@ export function ListRefreshNotice({ error, isLoading, onRetry }: ListRefreshNoti
             '목록을 새로 불러오지 못했습니다. 마지막으로 불러온 목록을 표시합니다.')}
       </p>
       {!isLoading && (
-        <button type="button" onClick={onRetry} className="px-3">
+        <button
+          type="button"
+          onClick={() => {
+            setFailures({ error, count: MAX_AUTO_RETRY_FAILURES - 1 });
+            onRetry();
+          }}
+          className="px-3"
+        >
           다시 불러오기
         </button>
       )}
