@@ -41,7 +41,7 @@ const LIST_GAP = 6;
 const VIEWPORT_MARGIN = 8;
 
 /**
- * 선택 드롭다운. 행사 출결의 필터 드롭다운(FilterDropdown)과 모양이 같지만, 고른 항목은 굵은 글씨와 배경으로만 보이고 체크 표시는 없다.
+ * 선택 드롭다운. 행사 출결의 기수·출결 필터 드롭다운(FilterDropdown)과 같은 모양이다.
  * 목록은 화면 맨 위층(document.body)에 띄워, 표처럼 스크롤되는 영역 안에서도 잘리지 않는다.
  * 바깥을 누르거나 Escape를 누르면 닫힌다. 화면이나 표를 스크롤하면 닫지 않고 버튼을 따라 움직인다.
  */
@@ -180,7 +180,7 @@ export function SelectDropdown<T extends string>({
                 onClick={() => select(option.value)}
                 className={`flex w-full items-center border-b border-slate-100 px-4 py-2.5 text-left text-[14px] whitespace-nowrap transition-colors duration-150 last:border-b-0 cursor-pointer ${
                   index === keyboard.activeIndex
-                    ? 'bg-slate-200 outline-2 -outline-offset-2 outline-slate-600'
+                    ? 'bg-slate-200'
                     : option.value === value
                       ? 'bg-slate-100'
                       : ''

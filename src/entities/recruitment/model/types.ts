@@ -83,6 +83,10 @@ export interface ApplicantAnswerDto {
   /** 질문 내용. 서버가 {Track}을 지원서 부문 이름으로 바꿔 준다. */
   content: string;
   order_num: number;
+  /** 질문 아래 보조 설명. 없으면 null이다. */
+  description?: string | null;
+  /** 글자 수 제한. TEXT 문항만 값이 있고 TABLE은 null이다. */
+  limit_length?: number | null;
   /** TEXT는 글, TABLE은 줄 이름별 답. 여러 개 고르는 표 문항이면 칸 값이 고른 항목 목록이다. */
   answer: string | Record<string, string | string[] | null> | null;
   /** 표 문항의 줄·칸 목록. 답변 API에는 없어 화면이 문항 조회(QuestionDto)로 채운다. 못 채우면 없다. */
