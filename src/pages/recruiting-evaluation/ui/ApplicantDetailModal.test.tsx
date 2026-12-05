@@ -51,6 +51,15 @@ describe('지원서 상세 창 포커스', () => {
     expect(document.activeElement).not.toBe(getBySelector(document, '#applicant-detail-7'));
   });
 
+  it('인적사항 묶음이 Tab 순서에 들어 창 안을 돌 때 멈춘다', async () => {
+    screen = await render(<Harness open onClose={() => {}} />);
+    const info = getBySelector<HTMLElement>(document, 'dl[aria-label="인적사항"]');
+    expect(info.tabIndex).toBe(0);
+    // 답변 없이 연 창에서는 인적사항이 마지막이라, 제목에서 Shift+Tab을 누르면 인적사항으로 간다.
+    await keyDown(document.activeElement!, 'Tab', { shiftKey: true });
+    expect(document.activeElement).toBe(info);
+  });
+
   it('Escape·닫기 버튼 동작은 그대로다', async () => {
     let closed = 0;
     screen = await render(<Harness open onClose={() => (closed += 1)} />);

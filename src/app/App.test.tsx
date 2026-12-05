@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { restoreSession } from '@/entities/auth/api/authApi';
 import type { AuthSession } from '@/entities/auth/model/types';
 import { fetchRecruitments } from '@/entities/recruitment/api/recruitmentApi';
 import {
   DRAFT_TTL_MS,
   RECOVERED_DRAFTS_KEY,
 } from '@/pages/recruiting-evaluation/model/draftRecovery';
-import { render, type Rendered, waitFor } from '@/test/dom';
+import { click, flush, getBySelector, keyDown, render, type Rendered, waitFor } from '@/test/dom';
 
 import App from './App';
 
@@ -136,5 +137,135 @@ describe('App 계정별 처리', () => {
       event();
       expect(sessionStorage.getItem(RECOVERED_DRAFTS_KEY)).toBeNull();
     }
+  });
+});
+
+describe('로그인 상태 확인 일시 장애', () => {
+  const RETRY_SCREEN_TEXT = '로그인 상태를 확인하지 못했습니다.';
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.mocked(restoreSession).mockClear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    // 이 묶음에서 바꾼 응답을 지우고 맨 위 vi.mock의 기본 응답으로 돌린다.
+    vi.mocked(restoreSession).mockReset();
+  });
+
+  const advance = async (ms: number) => {
+    await vi.advanceTimersByTimeAsync(ms);
+    await flush();
+  };
+
+  it('잠깐 실패했다가 풀리면 다시 시도 안내 없이 자동으로 되살린다', async () => {
+    restored.session = account({ adminId: 2 });
+    vi.mocked(restoreSession)
+      .mockResolvedValueOnce({ status: 'failed' })
+      .mockResolvedValueOnce({ status: 'failed' });
+
+    screen = await render(<App />);
+    await flush();
+    expect(screen.container.textContent).toContain('불러오는 중');
+    expect(screen.container.textContent).not.toContain(RETRY_SCREEN_TEXT);
+
+    await advance(1000);
+    await advance(2000);
+
+    expect(restoreSession).toHaveBeenCalledTimes(3);
+    expect(screen.container.textContent).not.toContain(RETRY_SCREEN_TEXT);
+    expect(fetchRecruitments).toHaveBeenCalled();
+  });
+
+  it('자동으로 세 번 더 시도해도 실패하면 다시 시도 안내를 보인다', async () => {
+    vi.mocked(restoreSession).mockResolvedValue({ status: 'failed' });
+
+    screen = await render(<App />);
+    await advance(1000);
+    await advance(2000);
+    expect(screen.container.textContent).not.toContain(RETRY_SCREEN_TEXT);
+
+    await advance(4000);
+
+    expect(restoreSession).toHaveBeenCalledTimes(4);
+    expect(screen.container.textContent).toContain(RETRY_SCREEN_TEXT);
+  });
+
+  it('다시 시도를 누르면 자동 재시도 없이 한 번만 확인하고, 실패하면 바로 안내를 다시 보인다', async () => {
+    vi.mocked(restoreSession).mockResolvedValue({ status: 'failed' });
+    screen = await render(<App />);
+    await advance(1000);
+    await advance(2000);
+    await advance(4000);
+    expect(restoreSession).toHaveBeenCalledTimes(4);
+
+    const retry = [...screen.container.querySelectorAll('button')].find(
+      (button) => button.textContent === '다시 시도',
+    );
+    await click(retry!);
+    await flush();
+
+    expect(restoreSession).toHaveBeenCalledTimes(5);
+    expect(screen.container.textContent).toContain(RETRY_SCREEN_TEXT);
+    await advance(7000);
+    expect(restoreSession).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe('사이드바 여닫기 다음 Tab은 로그아웃', () => {
+  const button = (label: string) =>
+    getBySelector<HTMLButtonElement>(document, `button[aria-label="${label}"]`);
+  const logoutButton = () =>
+    [...document.querySelectorAll('button')].find((item) => item.textContent === '로그아웃')!;
+
+  async function expectToggleLogoutMenuCycle(
+    toggle: HTMLButtonElement,
+    firstMenu: () => Element | null,
+  ) {
+    toggle.focus();
+    expect((await keyDown(toggle, 'Tab')).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(logoutButton());
+
+    await keyDown(logoutButton(), 'Tab');
+    await waitFor(() => expect(document.activeElement).toBe(firstMenu()));
+
+    await keyDown(document.activeElement!, 'Tab', { shiftKey: true });
+    expect(document.activeElement).toBe(logoutButton());
+
+    await keyDown(logoutButton(), 'Tab', { shiftKey: true });
+    expect(document.activeElement).toBe(toggle);
+  }
+
+  it('접혀 있으면 ☰ → 로그아웃 → 띄운 사이드바 첫 메뉴 순서이고, Shift+Tab은 거꾸로다', async () => {
+    restored.session = account({});
+    screen = await render(<App />);
+    await waitFor(() => expect(logoutButton()).toBeTruthy());
+
+    // jsdom 화면 폭(1024px)은 사이드바를 자동으로 펴는 폭보다 좁아 접힌 채로 시작한다.
+    await expectToggleLogoutMenuCycle(button('사이드바 열기'), () =>
+      document.querySelector('[aria-hidden="false"] nav button'),
+    );
+  });
+
+  it('펼쳐 있으면 로고 → 로그아웃 → 사이드바 첫 메뉴 순서이고, Shift+Tab은 거꾸로다', async () => {
+    restored.session = account({});
+    screen = await render(<App />);
+    await waitFor(() => expect(logoutButton()).toBeTruthy());
+    await click(button('사이드바 열기'));
+
+    await expectToggleLogoutMenuCycle(button('사이드바 접기'), () =>
+      document.querySelector('aside nav button'),
+    );
+  });
+
+  it('본문 끝에서 Tab으로 온 로그아웃은 기본 순서를 그대로 둔다', async () => {
+    restored.session = account({});
+    screen = await render(<App />);
+    await waitFor(() => expect(logoutButton()).toBeTruthy());
+
+    logoutButton().focus();
+    expect((await keyDown(logoutButton(), 'Tab')).defaultPrevented).toBe(false);
+    expect((await keyDown(logoutButton(), 'Tab', { shiftKey: true })).defaultPrevented).toBe(false);
   });
 });

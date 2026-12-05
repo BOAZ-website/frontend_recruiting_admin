@@ -184,13 +184,21 @@ describe('저장 중 표시와 포커스', () => {
     expect(form().querySelector('button[type="submit"]')?.textContent).toBe('저장하기');
   });
 
-  it('저장에 성공하면 body에 빠진 포커스를 입력 영역으로 되돌린다(저장 버튼은 잠김)', async () => {
+  it('저장에 성공하면 body에 빠진 포커스를 고른 판정 버튼으로 되돌린다(저장 버튼은 잠김)', async () => {
     const release = await startSaving();
     expect(document.activeElement).toBe(document.body);
     release();
     await waitFor(() =>
-      expect(document.activeElement).toBe(form().querySelector('.review-scroll')),
+      expect(document.activeElement).toBe(form().querySelector('button[aria-pressed="true"]')),
     );
+    expect(document.activeElement?.tagName).toBe('BUTTON');
+  });
+
+  it('답변·입력 스크롤 상자는 Tab 순서에 들지 않는다', async () => {
+    await openApplicant(1);
+    for (const box of document.querySelectorAll('.review-scroll')) {
+      expect(box.hasAttribute('tabindex')).toBe(false);
+    }
   });
 
   it('저장 버튼이 잠기는 순간 포커스를 잃어도, 저장에 실패하면 다시 켜진 저장 버튼으로 돌아온다', async () => {
@@ -272,7 +280,7 @@ describe('입력 길이와 저장 실패', () => {
 
     const toast = await waitFor(() => getBySelector(document, '[role="alert"].fixed'));
     expect(toast.textContent).toBe('지원자1: 평가를 저장하지 못했습니다.');
-    expect(toast.className).toContain('bg-rose-700');
+    expect(toast.className).toContain('text-red-600');
     expect(alert).not.toHaveBeenCalled();
     expect(memoField().value).toBe('실패할 메모');
   });
@@ -370,9 +378,23 @@ describe('지원자를 옮겨도 실패 알림 유지', () => {
     await click(getByText(document, 'button', '저장하기'));
     await waitFor(() => getBySelector(document, '[role="alert"].fixed'));
     await backToList();
+    sessionStorage.setItem(
+      'boaz_recruit_drafts',
+      JSON.stringify({
+        [`${ME}:3:2`]: {
+          draft: { decision: 'HOLD', score: 3, memo: 'B의 복구 초안', interview_question: '' },
+          savedAt: Date.now(),
+        },
+      }),
+    );
     await click(await waitFor(() => getBySelector(document, 'tr[aria-label="지원자2 평가 열기"]')));
     await waitFor(() => expect(memoField().disabled).toBe(false));
     expect(getBySelector(document, '[role="alert"].fixed').textContent).toMatch(/^지원자1: /);
+    expect(memoField().value).toBe('B의 복구 초안');
+    expect(getBySelector(document, 'form [role="status"]').textContent).toBe(
+      '저장하지 않은 입력을 복구했습니다. 저장해야 반영됩니다.',
+    );
+    expect(document.querySelector('[role="status"].fixed')).toBeNull();
 
     // B 저장 성공은 A의 실패를 덮지 않는다. A의 실패를 닫은 뒤의 성공 알림은 다음 지원자 화면을 열면 닫힌다.
     fake.saveError = null;
@@ -381,6 +403,7 @@ describe('지원자를 옮겨도 실패 알림 유지', () => {
     await click(getBySelector(document, 'button[data-decision="PASS"]'));
     await click(getByText(document, 'button', '저장하기'));
     await waitFor(() => getBySelector(document, '[role="status"].fixed'));
+    expect(document.querySelector('form [role="status"]')).toBeNull();
     await backToList();
     await click(await waitFor(() => getBySelector(document, 'tr[aria-label="지원자1 평가 열기"]')));
     await waitFor(() => expect(memoField().disabled).toBe(false));

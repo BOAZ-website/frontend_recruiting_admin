@@ -154,6 +154,7 @@ export function EvaluationManagePage({
   // 내 평가가 없으면 빈 폼이다(명세 §4.4, 판정·점수 기본값 없음).
   const [draft, setDraft] = useState<MyEvaluationDraft>(EMPTY_DRAFT);
   const [savedDraft, setSavedDraft] = useState<MyEvaluationDraft>(EMPTY_DRAFT);
+  const [isDraftRecovered, setIsDraftRecovered] = useState(false);
   // 저장을 한 번 눌러 검증에 걸린 뒤부터 필드 오류를 보여 준다(§7.4).
   const [showDraftErrors, setShowDraftErrors] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -293,6 +294,7 @@ export function EvaluationManagePage({
     setShowDraftErrors(false);
     setMyEvaluationError(null);
     setIsMyEvaluationLoading(true);
+    setIsDraftRecovered(false);
     try {
       const loaded = draftFromMyEvaluation(await fetchMyEvaluation(app.id));
       if (requestId !== openRequestRef.current) return;
@@ -305,13 +307,7 @@ export function EvaluationManagePage({
       });
       setDraft(recovered ?? loaded);
       setSavedDraft(loaded);
-      if (recovered)
-        showToast(
-          '저장하지 않은 입력을 복구했습니다. 저장해야 반영됩니다.',
-          'success',
-          'my-evaluation',
-          app.id,
-        );
+      setIsDraftRecovered(recovered !== null);
     } catch (error) {
       if (requestId !== openRequestRef.current) return;
       setMyEvaluationError(error instanceof Error ? error : new Error(String(error)));
@@ -515,6 +511,7 @@ export function EvaluationManagePage({
       // 그래도 바뀐 입력이 있으면 저장하지 않은 수정으로 남긴다.
       const sent = draftFromSaveInput(input);
       setSavedDraft(sent);
+      setIsDraftRecovered(false);
       setDraft((current) => (isDraftChanged(current, draftAtSubmit) ? current : sent));
       setShowDraftErrors(false);
       return true;
@@ -576,6 +573,7 @@ export function EvaluationManagePage({
           fetchInterviewQuestions={fetchInterviewQuestions}
           isMyEvaluationLoading={isMyEvaluationLoading}
           myEvaluationError={myEvaluationError}
+          isDraftRecovered={isDraftRecovered}
           onRetryMyEvaluation={() => void handleOpenModal(selectedApplicant, modalTab, reviewQueue)}
           decision={draft.decision}
           score={draft.score}
