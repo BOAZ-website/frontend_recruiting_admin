@@ -1287,6 +1287,13 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* 위 규칙이 선을 지우므로, 키보드(Tab)로 왔을 때는 지원자 이름 버튼과 같이 1px 선을 글자에서 4px 띄워 둔다. */
+.evaluation-page.applicant-review button.review-link-button:focus-visible,
+.evaluation-page .evaluation-detail button.review-link-button:focus-visible {
+  border-radius: 6px;
+  outline: 1px solid var(--color-slate-400) !important;
+  outline-offset: 4px;
+}
 
 /* 크게 본 운영진 평가 현황의 지원자 이름. 누르면 인적사항 창을 연다. 제목 글자 그대로 두고 마우스를 올리면 밑줄만 생긴다. */
 .evaluation-page.applicant-review button.review-name-button {
