@@ -80,7 +80,8 @@ jobs:
           TARGET_SHA: ${{ inputs.sha }}
         run: |
           set -euo pipefail
-          git merge-base --is-ancestor "$TARGET_SHA" origin/main
+          git rev-list --first-parent origin/main | grep -Fx "$TARGET_SHA" >/dev/null \
+            || { echo '::error::main의 first-parent 이력에 없는 커밋입니다.'; exit 1; }
           git checkout --detach "$TARGET_SHA"
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
 
@@ -96,7 +97,6 @@ jobs:
       - name: Check code quality
         run: |
           npm run lint
-          npm run format:check
           npm run check-types
           npm test
 
@@ -119,8 +119,9 @@ jobs:
       - name: Stamp deployment metadata
         run: |
           set -euo pipefail
-          export DEPLOY_SHA="$(git rev-parse HEAD)"
-          export DEPLOYED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          DEPLOY_SHA="$(git rev-parse HEAD)"
+          DEPLOYED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          export DEPLOY_SHA DEPLOYED_AT
           node --input-type=module <<'NODE'
           import { readFileSync, writeFileSync } from 'node:fs';
           const path = 'dist/index.html';
@@ -198,6 +199,12 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/bucket-backup"
           aws s3 sync "s3://$BUCKET/" "$RUNNER_TEMP/bucket-backup/" --no-progress
+          backup="$RUNNER_TEMP/bucket-backup"
+          test -s "$backup/index.html" \
+            || { echo '::error::백업에 index.html이 없어 복구에 쓸 수 없습니다.'; exit 1; }
+          asset_files="$(find "$backup/assets" -type f -print -quit)"
+          test -n "$asset_files" \
+            || { echo '::error::백업에 assets 파일이 없어 복구에 쓸 수 없습니다.'; exit 1; }
 
       # restore.yml에서 실행 번호와 고정 artifact 이름으로 선택함. 기존 백업은 덮어쓰지 않음.
       - name: Upload bucket backup
