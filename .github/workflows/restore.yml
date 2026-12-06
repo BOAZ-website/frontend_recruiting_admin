@@ -47,6 +47,8 @@ jobs:
         with:
           sparse-checkout: .github/workflows
           persist-credentials: false
+          # 원본 실행 커밋이 main의 first-parent 이력에 있는지 보려고 전체 이력을 받음.
+          fetch-depth: 0
 
       - name: 삭제 옵션 사용 검사
         run: |
@@ -66,19 +68,19 @@ jobs:
           head_repo="$(jq -r '.head_repository.full_name' <<<"$run")"
           # 포크나 다른 저장소 실행의 artifact로 운영 버킷을 덮지 못하게 한다.
           [ "$head_repo" = "$GITHUB_REPOSITORY" ] || { echo "::error::이 저장소의 실행만 허용함"; exit 1; }
-          # 다른 브랜치에서 고친 워크플로가 같은 이름의 artifact를 올릴 수 있어, main에서 수동 실행해 끝난 실행만 받는다.
+          # 다른 브랜치에서 고친 워크플로가 같은 이름의 artifact를 올릴 수 있어, main에서 돈(수동 실행 또는 머지 때 자동 배포) 끝난 실행만 받는다.
           # 성공 여부는 보지 않는다. 업로드 도중 실패한 배포가 바로 복구가 필요한 경우이기 때문이다.
           # 필드마다 따로 읽는다. @tsv + read는 빈 값(head_branch가 null)에서 칸이 밀려 오류 메시지가 틀리게 나온다.
           branch="$(jq -r '.head_branch' <<<"$run")"
           event="$(jq -r '.event' <<<"$run")"
           status="$(jq -r '.status' <<<"$run")"
           sha="$(jq -r '.head_sha' <<<"$run")"
-          [ "$branch" = main ] && [ "$event" = workflow_dispatch ] && [ "$status" = completed ] \
-            || { echo "::error::main에서 수동 실행해 끝난 실행만 허용함(받은 값: $branch $event $status)"; exit 1; }
-          # 이름이 main인 태그로 돌린 실행을 막기 위해 그 커밋이 main에 들어 있는지도 확인한다.
-          ahead="$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...refs/heads/main" --jq '.status')" \
-            || { echo "::error::실행 커밋과 main을 비교하지 못함"; exit 1; }
-          [ "$ahead" = ahead ] || [ "$ahead" = identical ] || { echo "::error::실행 커밋이 main에 없음"; exit 1; }
+          [ "$branch" = main ] && { [ "$event" = workflow_dispatch ] || [ "$event" = push ]; } && [ "$status" = completed ] \
+            || { echo "::error::main에서 수동 실행 또는 push로 돌아 끝난 실행만 허용함(받은 값: $branch $event $status)"; exit 1; }
+          # 이름이 main인 태그로 돌린 실행과 머지된 기능 브랜치의 중간 커밋에서 돈 실행을 막기 위해,
+          # 그 커밋이 main의 first-parent 이력(머지 커밋과 main에 바로 들어온 커밋)에 있는지 확인한다(deploy.yml과 같은 기준).
+          git rev-list --first-parent origin/main | grep -Fx "$sha" >/dev/null \
+            || { echo "::error::실행 커밋이 main의 first-parent 이력에 없음"; exit 1; }
           # deploy.yml은 업로드 전 백업을, restore.yml은 복구 전 백업을 남긴다. 그 밖의 워크플로 실행은 받지 않는다.
           case "$path" in
             .github/workflows/deploy.yml) artifact=admin-bucket-backup ;;
@@ -109,11 +111,6 @@ jobs:
             echo '::error::기존 백업 보존을 위해 재시도를 지원하지 않습니다. 새 수동 실행을 시작하세요.'
             exit 1
           fi
-
-      - name: 실제 복구는 운영 연결(#53) 전까지 막음
-        if: ${{ !inputs.dry_run }}
-        run: |
-          echo "::error::dry_run=false는 #53에서 켬"; exit 1
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -169,12 +166,12 @@ jobs:
         env:
           BUCKET: ${{ secrets.S3_BUCKET_ADMIN }}
         run: |
-          aws s3 sync restore/assets "s3://$BUCKET/assets" --only-show-errors --cache-control "public,max-age=31536000,immutable"
-          aws s3 sync restore "s3://$BUCKET" --only-show-errors --exclude "assets/*" --exclude "index.html" --cache-control "no-cache"
-          aws s3 cp restore/index.html "s3://$BUCKET/index.html" --only-show-errors --cache-control "no-cache"
+          aws s3 sync restore/assets "s3://$BUCKET/assets" --no-progress --cache-control "public,max-age=31536000,immutable"
+          aws s3 sync restore "s3://$BUCKET" --no-progress --exclude "assets/*" --exclude "index.html" --cache-control "no-cache"
+          aws s3 cp restore/index.html "s3://$BUCKET/index.html" --no-progress --cache-control "no-cache"
 
       # 배포 워크플로 도입 전 백업에는 boaz-deploy 표시가 없을 수 있어, 표시 대신 index.html 내용 전체를 비교한다.
-      # S3를 직접 읽으므로 무효화 앞에 둔다. 무효화 대기가 실패해도 업로드 결과는 확인된다.
+      # S3를 직접 읽으므로 무효화 앞에 둔다. 무효화는 요청만 하고 완료를 기다리지 않는다(배포 롤에 cloudfront:GetInvalidation이 없음).
       - name: 복구 결과 확인
         if: ${{ !inputs.dry_run }}
         env:
@@ -193,4 +190,4 @@ jobs:
           DIST_ID: ${{ secrets.CF_DIST_ID_ADMIN }}
         run: |
           inv="$(aws cloudfront create-invalidation --distribution-id "$DIST_ID" --paths "/*" --query Invalidation.Id --output text)"
-          aws cloudfront wait invalidation-completed --distribution-id "$DIST_ID" --id "$inv"
+          echo "캐시 무효화 요청: $inv"

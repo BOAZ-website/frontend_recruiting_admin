@@ -1,6 +1,15 @@
 name: Deploy admin
 
+# main에 머지되면 자동 배포함(문서만 바뀐 머지는 제외). 수동 실행은 재배포·이전 커밋으로 되돌리기에 씀.
 on:
+  push:
+    branches: [main]
+    # 아래 "Check push target is latest main"의 DOC_ONLY와 같은 목록이어야 함. 바꾸면 둘 다 고침.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
   workflow_dispatch:
     inputs:
       sha:
@@ -8,7 +17,7 @@ on:
         required: true
         type: string
       dry_run:
-        description: '업로드 예정 목록만 확인함 (현재 true만 지원)'
+        description: '업로드 예정 목록만 확인함(끄면 실제 업로드)'
         required: true
         default: true
         type: boolean
@@ -24,6 +33,11 @@ defaults:
   run:
     shell: bash
 
+# push는 이 실행의 커밋을 배포하고 dry_run 없이 올림. 수동 실행은 입력값을 씀.
+env:
+  TARGET_SHA: ${{ github.event_name == 'push' && github.sha || inputs.sha }}
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -34,9 +48,6 @@ jobs:
       VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
     steps:
       - name: Validate execution inputs
-        env:
-          TARGET_SHA: ${{ inputs.sha }}
-          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
           # 기존 백업을 보존하기 위해 새 수동 실행으로 다시 시작하도록 제한함.
@@ -50,10 +61,6 @@ jobs:
           fi
           if [[ ! "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo '::error::커밋 SHA는 40자리 소문자 16진수여야 합니다.'
-            exit 1
-          fi
-          if [[ "$DRY_RUN" != true ]]; then
-            echo '::error::실제 업로드는 운영 연결 작업 #53 이후 지원합니다.'
             exit 1
           fi
 
@@ -76,8 +83,6 @@ jobs:
           fi
 
       - name: Validate and checkout target commit
-        env:
-          TARGET_SHA: ${{ inputs.sha }}
         run: |
           set -euo pipefail
           git rev-list --first-parent origin/main | grep -Fx "$TARGET_SHA" >/dev/null \
@@ -149,21 +154,12 @@ jobs:
     environment: production
     permissions:
       id-token: write
+      contents: read
     env:
       BUCKET: ${{ secrets.S3_BUCKET_ADMIN }}
       AWS_REGION: ap-northeast-2
       AWS_PAGER: ''
     steps:
-      - name: Reject actual uploads before production integration
-        env:
-          DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          set -euo pipefail
-          if [[ "$DRY_RUN" != true ]]; then
-            echo '::error::실제 업로드는 운영 연결 작업 #53 이후 지원합니다.'
-            exit 1
-          fi
-
       # deploy만 재시도해도 artifact 다운로드와 AWS 인증 전에 차단함.
       - name: Reject deployment retries
         run: |
@@ -172,6 +168,38 @@ jobs:
             echo '::error::기존 백업 보존을 위해 재시도를 지원하지 않습니다. 새 수동 실행을 시작하세요.'
             exit 1
           fi
+
+      # 옛 push 실행(대기·재실행)이 최신 배포를 옛 코드로 덮지 않게, 이 커밋 뒤에 배포 대상 파일이 바뀌었으면 올리지 않음.
+      # 문서만 바뀐 머지는 배포가 돌지 않으므로(paths-ignore) 문서 변경은 무시하고 이 커밋을 올림.
+      # 수동 실행은 이전 커밋으로 되돌리는 용도라 검사하지 않음.
+      - name: Check push target is latest main
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # on.push.paths-ignore와 같은 목록
+          DOC_ONLY: '\.md$|^docs/|^\.github/ISSUE_TEMPLATE/|^\.github/PULL_REQUEST_TEMPLATE\.md$'
+        run: |
+          set -euo pipefail
+          # commits/main은 이름이 main인 태그와 겹칠 수 있어 브랜치 API로 읽음.
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" \
+            || { echo '::error::main 최신 커밋을 확인하지 못했습니다.'; exit 1; }
+          [[ "$latest" == "$TARGET_SHA" ]] && exit 0
+          cmp="$(gh api "repos/$GITHUB_REPOSITORY/compare/$TARGET_SHA...$latest")" \
+            || { echo '::error::이 커밋과 main 최신을 비교하지 못했습니다.'; exit 1; }
+          [[ "$(jq -r .status <<<"$cmp")" == ahead ]] \
+            || { echo '::error::이 커밋이 main 최신의 조상이 아닙니다.'; exit 1; }
+          # jq가 실패해 빈 목록이 "문서만 바뀜"으로 판정되지 않게, 변수에 먼저 담고 실패하면 멈춤.
+          # 이름이 바뀐 파일은 옛 이름도 봄. 코드 파일을 docs/로 옮긴 변경을 문서 변경으로 보지 않기 위함.
+          files="$(jq -er '.files | map(.filename, (.previous_filename // empty)) | .[]' <<<"$cmp")" \
+            || { echo '::error::비교 결과의 파일 목록을 읽지 못했거나 목록이 비어 있습니다.'; exit 1; }
+          count="$(jq -er '.files | length' <<<"$cmp")" \
+            || { echo '::error::비교 결과의 파일 수를 읽지 못했습니다.'; exit 1; }
+          # 비교 결과의 파일 목록은 300개에서 잘리므로, 잘렸으면 배포 대상 변경이 있는 것으로 봄.
+          if (( count >= 300 )) || grep -qvE "$DOC_ONLY" <<<"$files"; then
+            echo '::error::이 커밋 뒤에 배포 대상 파일이 바뀌어 업로드하지 않습니다. 그 커밋의 배포가 이어서 실행됩니다.'
+            exit 1
+          fi
+          echo "이 커밋 뒤에는 문서만 바뀌어 이 커밋을 배포함(main 최신: $latest)"
 
       - name: Download build artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -220,6 +248,7 @@ jobs:
           retention-days: 14
 
       - name: Preview upload only
+        if: env.DRY_RUN == 'true'
         run: |
           set -euo pipefail
           aws s3 sync dist/assets "s3://$BUCKET/assets" --dryrun --no-progress \
@@ -228,3 +257,38 @@ jobs:
             --exclude "assets/*" --exclude "index.html" --cache-control "no-cache"
           aws s3 cp dist/index.html "s3://$BUCKET/index.html" --dryrun --no-progress \
             --cache-control "no-cache"
+
+      # 새 index.html이 가리키는 assets/가 먼저 있어야 배포 도중 접속한 사람의 화면이 깨지지 않음. 삭제 옵션은 쓰지 않음.
+      - name: Upload
+        if: env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          aws s3 sync dist/assets "s3://$BUCKET/assets" --no-progress \
+            --cache-control "public,max-age=31536000,immutable"
+          aws s3 sync dist "s3://$BUCKET" --no-progress \
+            --exclude "assets/*" --exclude "index.html" --cache-control "no-cache"
+          aws s3 cp dist/index.html "s3://$BUCKET/index.html" --no-progress \
+            --cache-control "no-cache"
+
+      # S3를 직접 읽으므로 무효화 앞에 둠. 버킷 index.html의 배포 표시가 이 실행의 커밋인지 확인함.
+      - name: Verify deployed commit
+        if: env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          aws s3 cp "s3://$BUCKET/index.html" "$RUNNER_TEMP/deployed.html" --only-show-errors
+          meta="$(grep -o 'name="boaz-deploy" content="[^"]*"' "$RUNNER_TEMP/deployed.html" || true)"
+          [[ "$meta" == "name=\"boaz-deploy\" content=\"$TARGET_SHA "* ]] \
+            || { echo "::error::버킷 index.html의 배포 표시가 이 실행의 커밋과 다릅니다(받은 값: ${meta:-없음})."; exit 1; }
+          echo "배포 확인: $meta"
+
+      # 완료 대기(wait)는 하지 않음. 배포 롤에 cloudfront:GetInvalidation이 없고, 업로드 결과는 위 단계에서 확인함.
+      - name: Invalidate CloudFront cache
+        if: env.DRY_RUN != 'true'
+        env:
+          DIST_ID: ${{ secrets.CF_DIST_ID_ADMIN }}
+        run: |
+          set -euo pipefail
+          test -n "$DIST_ID"
+          inv="$(aws cloudfront create-invalidation --distribution-id "$DIST_ID" --paths "/*" \
+            --query Invalidation.Id --output text)"
+          echo "캐시 무효화 요청: $inv"
