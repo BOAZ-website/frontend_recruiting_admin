@@ -69,6 +69,8 @@ describe('지원서 답변 자동 재시도', () => {
   it.each([
     [404, 'APPLICATION_NOT_FOUND', '목록으로'],
     [403, 'ACCESS_DENIED', '닫기'],
+    [404, 'HTTP_ERROR', '목록으로'],
+    [403, 'HTTP_ERROR', '닫기'],
   ])('%s 안내에서는 자동 재시도 없이 기존 동작을 유지한다', async (status, code, label) => {
     const fetchAnswers = vi.fn(async () => {
       throw new ApiError(status as number, code as string, '');
@@ -87,5 +89,31 @@ describe('지원서 답변 자동 재시도', () => {
     expect(window.alert).not.toHaveBeenCalled();
     await click(getByText(document, 'button', label as string));
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('숨긴 탭에서는 알리지 않고 다시 표시할 때 한 번만 알린다', async () => {
+    const fetchAnswers = vi.fn(async () => {
+      throw new Error('연결 실패');
+    });
+    const view = (isActive: boolean) => (
+      <ApplicantAnswersSection
+        applicantId={1}
+        fetchAnswers={fetchAnswers}
+        isActive={isActive}
+        missingAction={{ label: '목록으로', onClick: vi.fn() }}
+      />
+    );
+    screen = await render(view(true));
+    await advance();
+    await screen.rerender(view(false));
+    await advance();
+    await advance();
+    expect(fetchAnswers).toHaveBeenCalledTimes(3);
+    expect(window.alert).not.toHaveBeenCalled();
+    await screen.rerender(view(true));
+    expect(window.alert).toHaveBeenCalledTimes(1);
+    await screen.rerender(view(false));
+    await screen.rerender(view(true));
+    expect(window.alert).toHaveBeenCalledTimes(1);
   });
 });

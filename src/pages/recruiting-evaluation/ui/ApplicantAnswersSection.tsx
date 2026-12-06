@@ -12,10 +12,12 @@ const MAX_AUTO_RETRY_FAILURES = 3;
 function AnswerLoadFailure({
   error,
   isLoading,
+  isActive,
   onRetry,
 }: {
   error: Error;
   isLoading: boolean;
+  isActive: boolean;
   onRetry: () => void;
 }) {
   const [failures, setFailures] = useState({ error: null as Error | null, count: 0 });
@@ -26,10 +28,10 @@ function AnswerLoadFailure({
   const notified = useRef(false);
 
   useEffect(() => {
-    if (!exhausted || isLoading || notified.current) return;
+    if (!exhausted || isLoading || !isActive || notified.current) return;
     notified.current = true;
     window.alert('지원서를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.');
-  }, [exhausted, isLoading]);
+  }, [exhausted, isLoading, isActive]);
 
   useEffect(() => {
     if (isLoading || exhausted) return;
@@ -43,6 +45,7 @@ function AnswerLoadFailure({
 interface ApplicantAnswersSectionProps {
   applicantId: number;
   fetchAnswers: (applicantIdKey: string) => Promise<ApplicantAnswerDto[]>;
+  isActive?: boolean;
   /** 지원서가 없어졌을 때(404) 누르는 버튼의 문구와 동작. 화면마다 후속 동작이 다르다(§3.6, §4.6). */
   missingAction: { label: string; onClick: () => void };
   /** 권한이 없을 때(403) 누르는 버튼. 없으면 다시 시도 버튼만 둔다. */
@@ -53,36 +56,39 @@ interface ApplicantAnswersSectionProps {
 export function ApplicantAnswersSection({
   applicantId,
   fetchAnswers,
+  isActive = true,
   missingAction,
   deniedAction,
 }: ApplicantAnswersSectionProps) {
   const answers = useLoaded(String(applicantId), fetchAnswers);
-  const errorCode = answers.error instanceof ApiError ? answers.error.code : null;
+  const apiError = answers.error instanceof ApiError ? answers.error : null;
+  const isMissing = apiError?.status === 404 || apiError?.code === 'APPLICATION_NOT_FOUND';
+  const isDenied = apiError?.status === 403 || apiError?.code === 'ACCESS_DENIED';
 
   if (answers.error) {
-    const isLoadFailure = errorCode !== 'APPLICATION_NOT_FOUND' && errorCode !== 'ACCESS_DENIED';
+    const isLoadFailure = !isMissing && !isDenied;
     if (isLoadFailure) {
       return (
         <AnswerLoadFailure
           key={applicantId}
           error={answers.error}
           isLoading={answers.isLoading}
+          isActive={isActive}
           onRetry={answers.reload}
         />
       );
     }
-    const action =
-      errorCode === 'APPLICATION_NOT_FOUND'
-        ? missingAction
-        : errorCode === 'ACCESS_DENIED' && deniedAction
-          ? deniedAction
-          : { label: '다시 시도', onClick: answers.reload };
+    const action = isMissing
+      ? missingAction
+      : isDenied && deniedAction
+        ? deniedAction
+        : { label: '다시 시도', onClick: answers.reload };
     return (
       <div role="alert" className="flex flex-col items-start gap-3 py-6">
         <p className="text-sm font-semibold">
-          {errorCode === 'APPLICATION_NOT_FOUND'
+          {isMissing
             ? '지원서를 찾을 수 없습니다.'
-            : errorCode === 'ACCESS_DENIED'
+            : isDenied
               ? '해당 지원서를 열람할 권한이 없습니다.'
               : '지원서를 불러오지 못했습니다.'}
         </p>
