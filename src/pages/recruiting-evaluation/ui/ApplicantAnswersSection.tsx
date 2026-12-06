@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '@/shared/api/apiError';
 import { useLoaded } from '@/shared/lib/useLoaded';
+import { RETRY_BTN } from '@/shared/ui/systemStyles';
 
 import type { ApplicantAnswerDto } from '../model/types';
 import { ApplicantAnswerList } from './ApplicantAnswerList';
@@ -56,8 +57,8 @@ interface ApplicantAnswersSectionProps {
   isActive?: boolean;
   /** 지원서가 없어졌을 때(404) 누르는 버튼의 문구와 동작. 화면마다 후속 동작이 다르다(§3.6, §4.6). */
   missingAction: { label: string; onClick: () => void };
-  /** 권한이 없을 때(403) 누르는 버튼의 문구와 동작. */
-  deniedAction: { label: string; onClick: () => void };
+  /** 권한이 없을 때(403) 누르는 버튼의 문구와 동작. 없으면 문구만 둔다(모달은 닫기 X로 닫는다). */
+  deniedAction?: { label: string; onClick: () => void };
 }
 
 /** 지원서 답변(REC-ADMIN-20)을 읽어 보여 준다. 불러오는 중·없음·권한 없음·실패를 구분한다. */
@@ -88,13 +89,16 @@ export function ApplicantAnswersSection({
     }
     const action = isMissing ? missingAction : deniedAction;
     return (
-      <div role="alert" className="flex flex-col items-start gap-3 py-6">
-        <p className="text-sm font-semibold">
-          {isMissing ? '지원서를 찾을 수 없습니다.' : '해당 지원서를 열람할 권한이 없습니다.'}
-        </p>
-        <button type="button" onClick={action.onClick} className="px-3">
-          {action.label}
-        </button>
+      <div
+        role="alert"
+        className="flex min-h-[240px] flex-col items-center justify-center gap-3 text-sm"
+      >
+        <p>{isMissing ? '지원서를 찾을 수 없습니다.' : '해당 지원서를 열람할 권한이 없습니다.'}</p>
+        {action && (
+          <button type="button" onClick={action.onClick} data-keep-color className={RETRY_BTN}>
+            {action.label}
+          </button>
+        )}
       </div>
     );
   }

@@ -119,6 +119,25 @@ describe('지원서 답변 자동 재시도', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it('403에 후속 버튼을 넘기지 않으면 문구만 보이고 버튼은 두지 않는다', async () => {
+    const fetchAnswers = vi.fn(async () => {
+      throw new ApiError(403, 'ACCESS_DENIED', '');
+    });
+    screen = await render(
+      <ApplicantAnswersSection
+        applicantId={1}
+        fetchAnswers={fetchAnswers}
+        missingAction={{ label: '목록으로', onClick: vi.fn() }}
+      />,
+    );
+    await advance();
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+      '해당 지원서를 열람할 권한이 없습니다.',
+    );
+    expect(document.querySelector('button')).toBeNull();
+    expect(fetchAnswers).toHaveBeenCalledTimes(1);
+  });
+
   it('숨긴 탭에서는 알리지 않고 다시 표시할 때 한 번만 알린다', async () => {
     const fetchAnswers = vi.fn(async () => {
       throw new Error('연결 실패');

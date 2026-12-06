@@ -100,7 +100,6 @@ export function ApplicantDetailModal({
               applicantId={applicant.id}
               fetchAnswers={fetchAnswers}
               missingAction={{ label: '닫고 목록 새로고침', onClick: onMissing }}
-              deniedAction={{ label: '상세 닫기', onClick: onClose }}
             />
           )}
         </div>
