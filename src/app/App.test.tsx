@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
-import { restoreSession } from '@/entities/auth/api/authApi';
+import { logout, restoreSession } from '@/entities/auth/api/authApi';
 import type { AuthSession } from '@/entities/auth/model/types';
 import { fetchRecruitments } from '@/entities/recruitment/api/recruitmentApi';
 import {
@@ -223,6 +223,26 @@ describe('로그인 상태 확인 일시 장애', () => {
     await nextFrame();
 
     expect(confirm).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('input[type="password"]')).not.toBeNull();
+  });
+
+  it('계정 정보를 모르면 빈 화면을 그린 뒤 알림창으로 알리고, 확인하면 로그아웃해 로그인 화면으로 간다', async () => {
+    vi.mocked(restoreSession).mockResolvedValue({ status: 'invalidAccount' });
+    vi.mocked(logout).mockClear();
+    let textWhenAlerted: string | null = null;
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {
+      textWhenAlerted = screen.container.textContent;
+    });
+
+    screen = await render(<App />);
+    await nextFrame();
+
+    expect(alert).toHaveBeenCalledExactlyOnceWith(
+      '계정 정보를 확인할 수 없습니다. 다시 로그인해 주세요.',
+    );
+    expect(textWhenAlerted).toBe('');
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
     expect(document.querySelector('input[type="password"]')).not.toBeNull();
   });
 

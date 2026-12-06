@@ -9,7 +9,6 @@ interface LoginScreenProps {
 
 /**
  * 로그인 전·로그아웃 뒤의 첫 화면. 팝업이 아니라 화면 전체를 쓰므로 닫을 수 없다.
- * 로그인한 채 다른 계정으로 들어갈 때는 팝업(LoginModal)을 쓴다.
  */
 export function LoginScreen({ onLoginSuccess }: LoginScreenProps) {
   return (

@@ -178,7 +178,7 @@ export async function restoreSession(): Promise<RestoreResult> {
     setAccessToken(null);
     if (error instanceof ApiError && error.code === 'INVALID_ACCOUNT')
       return { status: 'invalidAccount' };
-    // 일시 장애(연결 끊김·시간 초과·서버 오류)만 '다시 시도'를 보인다. 서버가 거절한 4xx와 코드 오류 등 그 밖의 오류는
+    // 일시 장애(연결 끊김·시간 초과·서버 오류)만 다시 시도할지 묻는 확인 창을 띄운다(App). 서버가 거절한 4xx와 코드 오류 등 그 밖의 오류는
     // 로그아웃으로 본다. 응답 본문을 읽다 연결이 끊긴 경우는 client가 NETWORK_ERROR로 바꿔 던지므로 TypeError는 코드 오류다.
     return isTemporaryFailure(error) ? { status: 'failed' } : { status: 'signedOut' };
   }

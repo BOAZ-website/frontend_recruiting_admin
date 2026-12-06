@@ -10,3 +10,15 @@
 *:not(input, textarea, select):focus-visible {
   outline: none !important;
 }
+/*
+ * 윈도우 고대비 모드(forced-colors)에서는 브라우저가 box-shadow를 지우고 배경도 시스템 색으로 바꿔,
+ * ring·연한 배경으로 그린 포커스 표시가 사라진다. 입력칸도 밑줄 색 변화가 시스템 색으로 바뀌어 거의 구분되지 않는다.
+ * 이때만 입력칸을 포함해 윤곽선을 되살린다. 평소 화면은 그대로다.
+ */
+@media (forced-colors: active) {
+  /* 위 규칙과 우선순위가 같아야 뒤에 있는 이 규칙이 이긴다. *:focus-visible로 합치면 우선순위가 낮아 버튼에서 진다. */
+  *:not(input, textarea, select):focus-visible,
+  :is(input, textarea, select):focus-visible {
+    outline: 1px solid CanvasText !important;
+  }
+}
