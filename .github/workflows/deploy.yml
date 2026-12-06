@@ -191,7 +191,7 @@ jobs:
           # jq가 실패해 빈 목록이 "문서만 바뀜"으로 판정되지 않게, 변수에 먼저 담고 실패하면 멈춤.
           # 이름이 바뀐 파일은 옛 이름도 봄. 코드 파일을 docs/로 옮긴 변경을 문서 변경으로 보지 않기 위함.
           files="$(jq -er '.files | map(.filename, (.previous_filename // empty)) | .[]' <<<"$cmp")" \
-            || { echo '::error::비교 결과의 파일 목록을 읽지 못했습니다.'; exit 1; }
+            || { echo '::error::비교 결과의 파일 목록을 읽지 못했거나 목록이 비어 있습니다.'; exit 1; }
           count="$(jq -er '.files | length' <<<"$cmp")" \
             || { echo '::error::비교 결과의 파일 수를 읽지 못했습니다.'; exit 1; }
           # 비교 결과의 파일 목록은 300개에서 잘리므로, 잘렸으면 배포 대상 변경이 있는 것으로 봄.
@@ -263,11 +263,11 @@ jobs:
         if: env.DRY_RUN != 'true'
         run: |
           set -euo pipefail
-          aws s3 sync dist/assets "s3://$BUCKET/assets" --no-progress --only-show-errors \
+          aws s3 sync dist/assets "s3://$BUCKET/assets" --no-progress \
             --cache-control "public,max-age=31536000,immutable"
-          aws s3 sync dist "s3://$BUCKET" --no-progress --only-show-errors \
+          aws s3 sync dist "s3://$BUCKET" --no-progress \
             --exclude "assets/*" --exclude "index.html" --cache-control "no-cache"
-          aws s3 cp dist/index.html "s3://$BUCKET/index.html" --no-progress --only-show-errors \
+          aws s3 cp dist/index.html "s3://$BUCKET/index.html" --no-progress \
             --cache-control "no-cache"
 
       # S3를 직접 읽으므로 무효화 앞에 둠. 버킷 index.html의 배포 표시가 이 실행의 커밋인지 확인함.

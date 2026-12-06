@@ -166,9 +166,9 @@ jobs:
         env:
           BUCKET: ${{ secrets.S3_BUCKET_ADMIN }}
         run: |
-          aws s3 sync restore/assets "s3://$BUCKET/assets" --only-show-errors --cache-control "public,max-age=31536000,immutable"
-          aws s3 sync restore "s3://$BUCKET" --only-show-errors --exclude "assets/*" --exclude "index.html" --cache-control "no-cache"
-          aws s3 cp restore/index.html "s3://$BUCKET/index.html" --only-show-errors --cache-control "no-cache"
+          aws s3 sync restore/assets "s3://$BUCKET/assets" --no-progress --cache-control "public,max-age=31536000,immutable"
+          aws s3 sync restore "s3://$BUCKET" --no-progress --exclude "assets/*" --exclude "index.html" --cache-control "no-cache"
+          aws s3 cp restore/index.html "s3://$BUCKET/index.html" --no-progress --cache-control "no-cache"
 
       # 배포 워크플로 도입 전 백업에는 boaz-deploy 표시가 없을 수 있어, 표시 대신 index.html 내용 전체를 비교한다.
       # S3를 직접 읽으므로 무효화 앞에 둔다. 무효화는 요청만 하고 완료를 기다리지 않는다(배포 롤에 cloudfront:GetInvalidation이 없음).
