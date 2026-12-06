@@ -10,3 +10,12 @@
 *:not(input, textarea, select):focus-visible {
   outline: none !important;
 }
+/*
+ * 윈도우 고대비 모드(forced-colors)에서는 브라우저가 box-shadow를 지우고 배경도 시스템 색으로 바꿔,
+ * ring·연한 배경으로 그린 포커스 표시가 사라진다. 이때만 윤곽선을 되살린다. 평소 화면은 그대로다.
+ */
+@media (forced-colors: active) {
+  *:not(input, textarea, select):focus-visible {
+    outline: 1px solid CanvasText !important;
+  }
+}
