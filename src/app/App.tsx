@@ -25,7 +25,6 @@ import { setSessionExpiredHandler } from '@/shared/api/client';
 import boazLogo from '@/shared/assets/boaz-logo.png';
 import { focusOnAttach } from '@/shared/lib/focusOnAttach';
 import { confirmLeave } from '@/shared/lib/leaveGuard';
-import { RETRY_BTN } from '@/shared/ui/systemStyles';
 import { LoginScreen } from '@/widgets/login-modal/ui/LoginScreen';
 
 // 사이드바를 펼쳐 둘지. 브라우저마다 기억한다.
@@ -63,6 +62,8 @@ const MENU_KEY = 'boaz_recruit_menu';
 /** 계정 부문이 비었거나 모르는 값일 때 본문 안내(V-08). */
 const UNKNOWN_TRACK_MESSAGE =
   '계정의 부문 정보를 확인할 수 없습니다. 서비스운영팀에 문의해 주세요.';
+/** 되살린 계정 정보를 이 화면이 모를 때(모르는 역할 등) 브라우저 알림창 문구. 확인을 누르면 로그인 화면으로 간다. */
+const INVALID_ACCOUNT_ALERT = `${INVALID_ACCOUNT_MESSAGE} 다시 로그인해 주세요.`;
 /** 로그인 확인이 실패했을 때 브라우저 확인 창 문구. 확인은 다시 시도, 취소는 로그인 화면이다. */
 const RESTORE_FAILED_MESSAGE = '로그인 상태를 확인하지 못했습니다. 다시 시도할까요?';
 // 배포·재시작 중 잠깐 나는 오류를 넘기려고 1초 뒤 한 번만 다시 확인한다. 브라우저가 오프라인이면 기다리지 않고 바로 묻는다.
@@ -314,6 +315,31 @@ export default function App() {
     };
   }, [restoreAttempt]);
 
+  // 되살린 계정 정보를 이 화면이 모르면 빈 화면을 그린 뒤 알림창으로 알리고, 확인을 누르면 로그아웃해 로그인 화면으로 간다.
+  // 창은 화면을 멈추므로 다음 그리기 뒤로 미룬다(아래 로그인 확인 실패 창과 같다).
+  // 서버의 로그인(쿠키)을 끝내야 새로고침 때 같은 안내로 돌아오지 않는다. 로그아웃이 실패해도 로그인 화면은 보인다.
+  useEffect(() => {
+    if (!isAccountInvalid) return;
+    let timer: number | undefined;
+    const frame = window.requestAnimationFrame(() => {
+      timer = window.setTimeout(() => {
+        window.alert(INVALID_ACCOUNT_ALERT);
+        void logout()
+          .catch(() => {})
+          .finally(() => {
+            forgetScreenMemory();
+            forgetRecoveredDrafts();
+            setIsAccountInvalid(false);
+            setSession(null);
+          });
+      }, 0);
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [isAccountInvalid]);
+
   // 창은 화면을 멈추므로, 바로 띄우면 직전의 로딩 표시가 창 뒤에 남는다. 다음 그리기 뒤로 미뤄 빈 화면이 그려진 다음에 띄운다.
   // 연결이 끊겼을 수 있어 취소해도 서버 로그아웃은 부르지 않는다. 크롬이 창을 막으면 confirm이 바로 false라 로그인 화면으로 간다.
   useEffect(() => {
@@ -434,31 +460,8 @@ export default function App() {
   };
 
   if (isAccountInvalid) {
-    return (
-      <main
-        role="alert"
-        className="flex h-full flex-col items-center justify-center gap-3 text-sm text-slate-700"
-      >
-        <p>{INVALID_ACCOUNT_MESSAGE}</p>
-        <button
-          type="button"
-          onClick={() => {
-            // 서버의 로그인(쿠키)을 끝내야 새로고침 때 같은 안내로 돌아오지 않는다. 실패해도 로그인 화면은 보인다.
-            void logout()
-              .catch(() => {})
-              .finally(() => {
-                forgetScreenMemory();
-                forgetRecoveredDrafts();
-                setIsAccountInvalid(false);
-                setSession(null);
-              });
-          }}
-          className={RETRY_BTN}
-        >
-          다시 로그인
-        </button>
-      </main>
-    );
+    // 브라우저 알림창이 뜨는 동안은 빈 화면이다(위 effect).
+    return <main className="h-full" />;
   }
   if (isRestoreFailed) {
     // 브라우저 확인 창이 뜨는 동안은 빈 화면이다(위 effect).
