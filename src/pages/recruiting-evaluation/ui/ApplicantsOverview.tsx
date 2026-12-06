@@ -293,6 +293,7 @@ export function ApplicantsOverview({
           applicant={detail}
           fetchAnswers={fetchAnswers}
           onClose={() => setDetail(null)}
+          onMissing={list.reload}
           // 평가할 수 있는 부문의 지원자에만 평가 버튼을 둔다.
           onEvaluate={
             detail.track !== null && visibleTracks.includes(detail.track) ? onEvaluate : undefined

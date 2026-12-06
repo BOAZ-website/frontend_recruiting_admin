@@ -12,6 +12,8 @@ interface ApplicantDetailModalProps {
   applicant: ApplicantEvaluationDto;
   fetchAnswers: (applicantIdKey: string) => Promise<ApplicantAnswerDto[]>;
   onClose: () => void;
+  /** 지원서가 없어졌을 때(404) 목록을 다시 읽는다. 창은 닫지 않고 문구를 보여 준다. */
+  onMissing?: () => void;
   /** 제출 완료 지원서를 개인 평가 화면에서 연다. 없거나 DRAFT면 버튼을 두지 않는다(합격자 부원 등록은 조회만). */
   onEvaluate?: (applicantId: number) => void;
   /** false면 인적사항만 보이고 답변은 뺀다. 평가 화면에서 크게 볼 때 이름을 눌러 열 때 쓴다. */
@@ -23,6 +25,7 @@ export function ApplicantDetailModal({
   applicant,
   fetchAnswers,
   onClose,
+  onMissing,
   onEvaluate,
   withAnswers = true,
 }: ApplicantDetailModalProps) {
@@ -93,7 +96,11 @@ export function ApplicantDetailModal({
             ))}
           </dl>
           {withAnswers && (
-            <ApplicantAnswersSection applicantId={applicant.id} fetchAnswers={fetchAnswers} />
+            <ApplicantAnswersSection
+              applicantId={applicant.id}
+              fetchAnswers={fetchAnswers}
+              onMissing={onMissing}
+            />
           )}
         </div>
 

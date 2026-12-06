@@ -65,6 +65,41 @@ describe('지원서 상세 창 포커스', () => {
     },
   );
 
+  it('404면 창을 닫지 않고 뒤의 목록을 한 번 다시 읽게 한다', async () => {
+    const onMissing = vi.fn();
+    const onClose = vi.fn();
+    screen = await render(
+      <ApplicantDetailModal
+        applicant={{ id: 7, name: '확인용 지원자', status: 'SUBMITTED' } as ApplicantEvaluationDto}
+        fetchAnswers={async () => {
+          throw new ApiError(404, 'HTTP_ERROR', '');
+        }}
+        onClose={onClose}
+        onMissing={onMissing}
+      />,
+    );
+    expect(getBySelector(document, '[role="alert"]').textContent).toBe(
+      '지원서를 찾을 수 없습니다.',
+    );
+    expect(onMissing).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('403이면 목록을 다시 읽지 않는다', async () => {
+    const onMissing = vi.fn();
+    screen = await render(
+      <ApplicantDetailModal
+        applicant={{ id: 7, name: '확인용 지원자', status: 'SUBMITTED' } as ApplicantEvaluationDto}
+        fetchAnswers={async () => {
+          throw new ApiError(403, 'HTTP_ERROR', '');
+        }}
+        onClose={() => {}}
+        onMissing={onMissing}
+      />,
+    );
+    expect(onMissing).not.toHaveBeenCalled();
+  });
+
   it('열면 제목으로 포커스가 가고, 닫으면 연 버튼으로 돌아간다', async () => {
     screen = await render(<Harness open={false} onClose={() => {}} />);
     const opener = getBySelector<HTMLButtonElement>(document, '#opener');

@@ -59,6 +59,8 @@ interface ApplicantAnswersSectionProps {
   missingAction?: { label: string; onClick: () => void };
   /** 권한이 없을 때(403) 누르는 버튼의 문구와 동작. 없으면 문구만 둔다(모달은 닫기 X로 닫는다). */
   deniedAction?: { label: string; onClick: () => void };
+  /** 지원서가 없어졌을 때(404) 한 번 부른다. 모달은 뒤의 목록을 다시 읽어 사라진 줄을 뺀다. */
+  onMissing?: () => void;
 }
 
 /** 지원서 답변(REC-ADMIN-20)을 읽어 보여 준다. 불러오는 중·없음·권한 없음·실패를 구분한다. */
@@ -68,11 +70,16 @@ export function ApplicantAnswersSection({
   isActive = true,
   missingAction,
   deniedAction,
+  onMissing,
 }: ApplicantAnswersSectionProps) {
   const answers = useLoaded(String(applicantId), fetchAnswers);
   const apiError = answers.error instanceof ApiError ? answers.error : null;
   const isMissing = apiError?.status === 404 || apiError?.code === 'APPLICATION_NOT_FOUND';
   const isDenied = apiError?.status === 403 || apiError?.code === 'ACCESS_DENIED';
+
+  useEffect(() => {
+    if (isMissing) onMissing?.();
+  }, [isMissing, onMissing]);
 
   if (answers.error) {
     const isLoadFailure = !isMissing && !isDenied;
