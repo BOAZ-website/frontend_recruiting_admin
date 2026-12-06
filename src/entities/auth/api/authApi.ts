@@ -89,7 +89,7 @@ export async function login(request: LoginRequest): Promise<AuthSession> {
   );
   setAccessToken(access_token);
   // 새로 로그인했으므로 앞서 실패한 로그아웃 표시는 더 이상 뜻이 없다.
-  setLogoutPending(false);
+  clearLogoutPending();
   try {
     return await fetchSession();
   } catch (error) {
@@ -104,12 +104,13 @@ export async function login(request: LoginRequest): Promise<AuthSession> {
 /**
  * 새로고침 뒤 로그인 상태를 되살린 결과. signedOut은 쿠키가 없거나 서버가 거절한 것(로그인 화면),
  * failed는 연결 끊김·시간 초과·서버 오류처럼 로그인 여부를 확인하지 못한 것(다시 시도 안내)이다.
+ * invalidAccount의 adminId는 토큰을 비우기 전에 읽은 계정 id다(모르면 null). 뒤이은 logout에 넘긴다.
  */
 export type RestoreResult =
   | { status: 'ok'; session: AuthSession }
   | { status: 'signedOut' }
   | { status: 'failed' }
-  | { status: 'invalidAccount' };
+  | { status: 'invalidAccount'; adminId: number | null };
 
 /** 일시 장애로 보는 실패. 서버가 거절한 4xx와 달리 다시 시도하면 될 수 있다. */
 const isTemporaryFailure = (error: unknown) =>
@@ -121,17 +122,19 @@ const isTemporaryFailure = (error: unknown) =>
 const LOGOUT_PENDING_KEY = 'boaz_recruit_logout_pending';
 const UNKNOWN_OWNER = 'unknown';
 
-function setLogoutPending(isPending: boolean) {
+function markLogoutPending(owner: number | null) {
   try {
-    if (isPending) {
-      const token = getAccessToken();
-      const adminId = token ? adminIdOfToken(token) : null;
-      localStorage.setItem(LOGOUT_PENDING_KEY, adminId === null ? UNKNOWN_OWNER : String(adminId));
-    } else {
-      localStorage.removeItem(LOGOUT_PENDING_KEY);
-    }
+    localStorage.setItem(LOGOUT_PENDING_KEY, owner === null ? UNKNOWN_OWNER : String(owner));
   } catch {
     // 저장소를 쓸 수 없으면 표시를 남기지 못할 뿐이다.
+  }
+}
+
+function clearLogoutPending() {
+  try {
+    localStorage.removeItem(LOGOUT_PENDING_KEY);
+  } catch {
+    // 저장소를 쓸 수 없으면 지울 표시도 없다.
   }
 }
 
@@ -151,7 +154,7 @@ export async function restoreSession(): Promise<RestoreResult> {
   if (refreshed === 'failed') return { status: 'failed' };
   if (refreshed === 'rejected') {
     // 쿠키가 이미 끝났으므로 로그아웃된 것이다. 남은 표시도 지운다.
-    setLogoutPending(false);
+    clearLogoutPending();
     return { status: 'signedOut' };
   }
   // 지난 로그아웃이 서버에 닿지 않았으면 되살리지 않고 로그아웃을 다시 시도한다.
@@ -162,7 +165,7 @@ export async function restoreSession(): Promise<RestoreResult> {
     const adminId = token ? adminIdOfToken(token) : null;
     if (Number.isInteger(pendingOwner) && adminId !== null && adminId !== pendingOwner) {
       // 표시를 남긴 계정이 아니라 다른 탭에서 새로 로그인한 계정이므로 끊지 않고 평소대로 되살린다.
-      setLogoutPending(false);
+      clearLogoutPending();
     } else {
       try {
         await logout();
@@ -175,9 +178,11 @@ export async function restoreSession(): Promise<RestoreResult> {
   try {
     return { status: 'ok', session: await fetchSession() };
   } catch (error) {
+    // 토큰을 비우면 계정 id를 다시 읽을 수 없으므로 먼저 읽어 둔다(#64).
+    const adminId = currentAdminId();
     setAccessToken(null);
     if (error instanceof ApiError && error.code === 'INVALID_ACCOUNT')
-      return { status: 'invalidAccount' };
+      return { status: 'invalidAccount', adminId };
     // 일시 장애(연결 끊김·시간 초과·서버 오류)만 다시 시도할지 묻는 확인 창을 띄운다(App). 서버가 거절한 4xx와 코드 오류 등 그 밖의 오류는
     // 로그아웃으로 본다. 응답 본문을 읽다 연결이 끊긴 경우는 client가 NETWORK_ERROR로 바꿔 던지므로 TypeError는 코드 오류다.
     return isTemporaryFailure(error) ? { status: 'failed' } : { status: 'signedOut' };
@@ -188,15 +193,20 @@ export async function restoreSession(): Promise<RestoreResult> {
  * 로그아웃한다. 서버가 Refresh Token과 쿠키를 지워야 끝난 것이므로, 서버 요청이 실패하면 오류를 던지고 토큰도 그대로 둔다.
  * (쿠키는 HttpOnly라 브라우저 코드로 지울 수 없다. 실패한 채 화면만 바꾸면 새로고침 때 다시 로그인된다.)
  * 실패하면 표시를 남겨 다음 시작 때(restoreSession) 로그아웃을 다시 시도한다.
+ *
+ * previousAdminId: 토큰을 이미 비운 뒤 부를 때 로그아웃하던 계정 id(restoreSession의 invalidAccount 결과).
+ * 생략하거나 null이면 지금 토큰의 계정 id를 쓴다. 토큰도 없으면 계정을 모르는 것이라 재발급된 계정과 비교하지 않는다.
  */
-export async function logout(): Promise<void> {
+export async function logout(options?: { previousAdminId?: number | null }): Promise<void> {
+  const owner = options?.previousAdminId ?? currentAdminId();
   try {
-    await postLogout();
+    await postLogout(owner);
   } catch (error) {
-    setLogoutPending(true);
+    // 계정을 몰랐어도 401 재발급으로 토큰을 받았으면 그 계정이 끊으려던 계정이다.
+    markLogoutPending(owner ?? currentAdminId());
     throw error;
   }
-  setLogoutPending(false);
+  clearLogoutPending();
   setAccessToken(null);
 }
 
@@ -205,8 +215,7 @@ export async function logout(): Promise<void> {
  * 401이면 쿠키로 재발급한 뒤 한 번 더 보낸다. client.ts의 공통 401 처리는 재발급 거절 때 '로그인 만료' 안내를 띄우므로
  * 로그아웃은 그쪽을 타지 않고(NO_RETRY_PATHS) 여기서 처리한다.
  */
-async function postLogout(): Promise<void> {
-  const previousAdminId = currentAdminId();
+async function postLogout(previousAdminId: number | null): Promise<void> {
   try {
     await api.post('/api/v1/auth/admin/logout');
     return;
