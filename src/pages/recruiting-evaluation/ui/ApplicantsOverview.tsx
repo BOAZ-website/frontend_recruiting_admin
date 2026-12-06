@@ -129,11 +129,6 @@ export function ApplicantsOverview({
   const updateQuery = (patch: Partial<ApplicantListQuery>) =>
     setQuery((current) => ({ ...current, ...patch }));
 
-  const handleMissing = () => {
-    setDetail(null);
-    list.reload();
-  };
-
   // 처음 읽는 중이거나 읽지 못했으면 가운데 로딩 표시만 둔다(실패면 잠시 뒤 다시 읽는다).
   if (list.error || isFirstLoad) {
     return (
@@ -298,7 +293,6 @@ export function ApplicantsOverview({
           applicant={detail}
           fetchAnswers={fetchAnswers}
           onClose={() => setDetail(null)}
-          onMissing={handleMissing}
           // 평가할 수 있는 부문의 지원자에만 평가 버튼을 둔다.
           onEvaluate={
             detail.track !== null && visibleTracks.includes(detail.track) ? onEvaluate : undefined

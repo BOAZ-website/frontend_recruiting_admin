@@ -18,7 +18,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const advance = () => act(async () => vi.advanceTimersByTimeAsync(3_000));
+const advance = (milliseconds = 1_000) =>
+  act(async () => vi.advanceTimersByTimeAsync(milliseconds));
 
 describe('지원서 답변 자동 재시도', () => {
   it('첫 조회 중에는 화면에 보이지 않는 상태 안내만 두고 성공하면 제거한다', async () => {
@@ -43,7 +44,7 @@ describe('지원서 답변 자동 재시도', () => {
     expect(document.querySelector('[role="status"], [aria-busy="true"]')).toBeNull();
   });
 
-  it('로딩과 버튼 없이 3회 실패 뒤 안내하고 더 요청하지 않는다', async () => {
+  it('1초 뒤 한 번만 재시도하고 2회 실패 뒤 알린 다음 더 요청하지 않는다', async () => {
     const fetchAnswers = vi.fn(async () => {
       throw new Error('연결 실패');
     });
@@ -58,17 +59,17 @@ describe('지원서 답변 자동 재시도', () => {
     expect(document.querySelector('[role="alert"], button, svg')).toBeNull();
     expect(document.querySelector('[role="status"]')?.classList.contains('sr-only')).toBe(true);
     expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
-    await advance();
+    await advance(999);
+    expect(fetchAnswers).toHaveBeenCalledTimes(1);
+    expect(window.alert).not.toHaveBeenCalled();
+    await advance(1);
     expect(fetchAnswers).toHaveBeenCalledTimes(2);
-    expect(document.querySelector('[role="alert"]')).toBeNull();
-    await advance();
-    expect(fetchAnswers).toHaveBeenCalledTimes(3);
     expect(window.alert).toHaveBeenCalledWith(
       '지원서를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.',
     );
     expect(document.querySelector('button')).toBeNull();
     await advance();
-    expect(fetchAnswers).toHaveBeenCalledTimes(3);
+    expect(fetchAnswers).toHaveBeenCalledTimes(2);
     expect(window.alert).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[role="status"], [role="alert"], button')).toBeNull();
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
@@ -152,11 +153,10 @@ describe('지원서 답변 자동 재시도', () => {
       />
     );
     screen = await render(view(true));
-    await advance();
     await screen.rerender(view(false));
     await advance();
     await advance();
-    expect(fetchAnswers).toHaveBeenCalledTimes(3);
+    expect(fetchAnswers).toHaveBeenCalledTimes(2);
     expect(window.alert).not.toHaveBeenCalled();
     expect(document.querySelector('[role="status"]')).toBeNull();
     await screen.rerender(view(true));

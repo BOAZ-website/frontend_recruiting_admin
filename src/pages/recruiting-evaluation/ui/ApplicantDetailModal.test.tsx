@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { ApiError } from '@/shared/api/apiError';
 
 import { click, getBySelector, keyDown, render, type Rendered } from '@/test/dom';
 
@@ -20,7 +22,6 @@ function Harness({ open, onClose }: { open: boolean; onClose: () => void }) {
           applicant={{ id: 7, name: '홍길동' } as ApplicantEvaluationDto}
           fetchAnswers={() => Promise.resolve([])}
           onClose={onClose}
-          onMissing={() => {}}
           withAnswers={false}
         />
       )}
@@ -29,6 +30,41 @@ function Harness({ open, onClose }: { open: boolean; onClose: () => void }) {
 }
 
 describe('지원서 상세 창 포커스', () => {
+  it.each([
+    [403, '해당 지원서를 열람할 권한이 없습니다.'],
+    [404, '지원서를 찾을 수 없습니다.'],
+  ])(
+    '%s에서는 가운데 문구만 표시하고 상단 닫기와 하단 평가를 유지한다',
+    async (status, message) => {
+      const fetchAnswers = vi.fn(async () => {
+        throw new ApiError(status as number, 'HTTP_ERROR', '');
+      });
+      const onClose = vi.fn();
+      const onEvaluate = vi.fn();
+      screen = await render(
+        <ApplicantDetailModal
+          applicant={
+            { id: 7, name: '확인용 지원자', status: 'SUBMITTED' } as ApplicantEvaluationDto
+          }
+          fetchAnswers={fetchAnswers}
+          onClose={onClose}
+          onEvaluate={onEvaluate}
+        />,
+      );
+      const alert = getBySelector(document, '[role="alert"]');
+      expect(alert.textContent).toBe(message);
+      expect(alert.classList.contains('items-center')).toBe(true);
+      expect(alert.classList.contains('justify-center')).toBe(true);
+      expect(alert.querySelector('button')).toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(fetchAnswers).toHaveBeenCalledTimes(1);
+      await click(getBySelector(document, '.review-link-button'));
+      expect(onEvaluate).toHaveBeenCalledWith(7);
+      await click(getBySelector(document, 'button[aria-label="지원서 상세 닫기"]'));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('열면 제목으로 포커스가 가고, 닫으면 연 버튼으로 돌아간다', async () => {
     screen = await render(<Harness open={false} onClose={() => {}} />);
     const opener = getBySelector<HTMLButtonElement>(document, '#opener');

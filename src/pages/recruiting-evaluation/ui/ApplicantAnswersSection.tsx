@@ -7,8 +7,8 @@ import { RETRY_BTN } from '@/shared/ui/systemStyles';
 import type { ApplicantAnswerDto } from '../model/types';
 import { ApplicantAnswerList } from './ApplicantAnswerList';
 
-const RETRY_DELAY_MS = 3_000;
-const MAX_AUTO_RETRY_FAILURES = 3;
+const RETRY_DELAY_MS = 1_000;
+const MAX_AUTO_RETRY_FAILURES = 2;
 
 function AnswerLoadFailure({
   error,
@@ -55,8 +55,8 @@ interface ApplicantAnswersSectionProps {
   applicantId: number;
   fetchAnswers: (applicantIdKey: string) => Promise<ApplicantAnswerDto[]>;
   isActive?: boolean;
-  /** 지원서가 없어졌을 때(404) 누르는 버튼의 문구와 동작. 화면마다 후속 동작이 다르다(§3.6, §4.6). */
-  missingAction: { label: string; onClick: () => void };
+  /** 지원서가 없어졌을 때(404)의 후속 동작. 없으면 문구만 둔다. */
+  missingAction?: { label: string; onClick: () => void };
   /** 권한이 없을 때(403) 누르는 버튼의 문구와 동작. 없으면 문구만 둔다(모달은 닫기 X로 닫는다). */
   deniedAction?: { label: string; onClick: () => void };
 }

@@ -470,7 +470,6 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
           applicant={a}
           fetchAnswers={p.fetchAnswers}
           onClose={() => setIsProfileOpen(false)}
-          onMissing={p.onBack}
           withAnswers={false}
         />
       )}
