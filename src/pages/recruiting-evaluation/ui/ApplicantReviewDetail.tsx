@@ -325,6 +325,7 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
             <ApplicantAnswersSection
               applicantId={a.id}
               fetchAnswers={p.fetchAnswers}
+              isActive={p.tab === 'review'}
               missingAction={{ label: '목록으로 돌아가기', onClick: p.onBack }}
               deniedAction={{ label: '목록으로 돌아가기', onClick: p.onBack }}
             />
@@ -469,7 +470,6 @@ export function ApplicantReviewDetail(p: ApplicantReviewDetailProps) {
           applicant={a}
           fetchAnswers={p.fetchAnswers}
           onClose={() => setIsProfileOpen(false)}
-          onMissing={p.onBack}
           withAnswers={false}
         />
       )}
