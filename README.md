@@ -103,7 +103,7 @@ DEV_PROXY_TARGET=https://api.bigdataboaz.com
 `main`에 머지하면 배포 워크플로(Deploy admin)가 자동으로 운영 버킷에 올립니다. 문서(`*.md`, `docs/`, 이슈·PR 템플릿)만 바뀐 머지는 배포하지 않습니다. 코드 머지의 배포가 승인을 기다리는 사이 문서만 머지돼도 그 코드는 그대로 배포됩니다.
 
 1. build: 머지 커밋으로 lint·타입 검사·시험·빌드를 하고, `index.html`에 배포 표시(`<meta name="boaz-deploy" content="<커밋> <시각>">`)를 넣습니다.
-2. deploy: production 환경 승인(`master` 팀)을 기다립니다. 승인되면 이 커밋이 지금 `main` 최신인지 확인하고, 아니면 올리지 않고 멈춥니다(더 새 커밋의 배포가 이어서 돕니다).
+2. deploy: production 환경 승인(`2nd-frontend` 팀)을 기다립니다. 머지하거나 수동 실행하기 전에 승인할 팀원이 대기 중인지 확인합니다. 승인되면 이 커밋이 지금 `main` 최신인지 확인하고, 아니면 올리지 않고 멈춥니다(더 새 커밋의 배포가 이어서 돕니다).
 3. 지금 버킷을 `admin-bucket-backup` artifact로 남긴 뒤(14일), `assets/`를 먼저 올리고 `index.html`을 마지막에 올립니다. 버킷에서 파일을 지우지 않습니다.
 4. 버킷 `index.html`의 배포 표시가 이 커밋인지 확인하고, CloudFront 캐시 무효화(`/*`)를 요청합니다. 무효화 완료는 기다리지 않으므로 화면 반영까지 몇 분 걸릴 수 있습니다.
 
@@ -122,7 +122,7 @@ DEV_PROXY_TARGET=https://api.bigdataboaz.com
 
 1. Actions → Deploy admin에서 **문제가 생긴 배포의 실행**을 엽니다(머지 때 자동 배포든 수동 실행이든 됩니다). 그 실행의 백업에는 그 배포 직전 버킷이 들어 있습니다(배포 B를 되돌려 직전 상태 A로 가려면 B의 실행 번호). 주소 끝의 숫자(`/actions/runs/<숫자>`)가 실행 번호이고, 그 실행의 Artifacts에 `admin-bucket-backup`이 있어야 합니다(보관 14일). `dry_run`으로 돈 배포 실행도 백업을 남기지만 그 실행 시점의 버킷일 뿐이므로, 실제로 올린 실행의 번호를 고릅니다.
 2. Actions → Restore admin → Run workflow에 실행 번호를 넣고 `dry_run`을 켠 채 실행합니다. 로그의 `(dryrun) upload:` 목록이 맞는지 봅니다.
-3. 같은 실행 번호를 넣고 `dry_run`을 끈 채 Run workflow로 새로 실행합니다. 업로드, 버킷 `index.html`이 백업과 같은지 확인, 캐시 무효화 요청까지 합니다. production 환경 승인(`master` 팀)이 필요합니다.
+3. 같은 실행 번호를 넣고 `dry_run`을 끈 채 Run workflow로 새로 실행합니다. 업로드, 버킷 `index.html`이 백업과 같은지 확인, 캐시 무효화 요청까지 합니다. production 환경 승인(`2nd-frontend` 팀)이 필요합니다.
 4. 복구 실행도 시작할 때 지금 버킷을 `admin-bucket-before-restore`로 남깁니다. 잘못 되돌렸으면 **`dry_run`을 끄고 실제로 복구한 첫 실행**의 번호를 넣어 Run workflow로 새로 실행합니다. 두 번째 이후 실행의 백업에는 이미 바뀐 버킷이 들어 있습니다.
 
 - 모든 실행(실패, 성공 모두)은 같은 실행을 다시 시도(Re-run)하지 않고 Run workflow로 새로 실행합니다. 복구 전 백업 이름이 같은 실행 안에서 겹치지 않게 재시도를 막아 두었습니다.
