@@ -180,16 +180,22 @@ jobs:
           DOC_ONLY: '\.md$|^docs/|^\.github/ISSUE_TEMPLATE/|^\.github/PULL_REQUEST_TEMPLATE\.md$'
         run: |
           set -euo pipefail
-          latest="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" \
+          # commits/main은 이름이 main인 태그와 겹칠 수 있어 브랜치 API로 읽음.
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" \
             || { echo '::error::main 최신 커밋을 확인하지 못했습니다.'; exit 1; }
           [[ "$latest" == "$TARGET_SHA" ]] && exit 0
           cmp="$(gh api "repos/$GITHUB_REPOSITORY/compare/$TARGET_SHA...$latest")" \
             || { echo '::error::이 커밋과 main 최신을 비교하지 못했습니다.'; exit 1; }
           [[ "$(jq -r .status <<<"$cmp")" == ahead ]] \
             || { echo '::error::이 커밋이 main 최신의 조상이 아닙니다.'; exit 1; }
+          # jq가 실패해 빈 목록이 "문서만 바뀜"으로 판정되지 않게, 변수에 먼저 담고 실패하면 멈춤.
+          # 이름이 바뀐 파일은 옛 이름도 봄. 코드 파일을 docs/로 옮긴 변경을 문서 변경으로 보지 않기 위함.
+          files="$(jq -er '.files | map(.filename, (.previous_filename // empty)) | .[]' <<<"$cmp")" \
+            || { echo '::error::비교 결과의 파일 목록을 읽지 못했습니다.'; exit 1; }
+          count="$(jq -er '.files | length' <<<"$cmp")" \
+            || { echo '::error::비교 결과의 파일 수를 읽지 못했습니다.'; exit 1; }
           # 비교 결과의 파일 목록은 300개에서 잘리므로, 잘렸으면 배포 대상 변경이 있는 것으로 봄.
-          if (( $(jq '.files | length' <<<"$cmp") >= 300 )) \
-            || grep -qvE "$DOC_ONLY" < <(jq -r '.files[].filename' <<<"$cmp"); then
+          if (( count >= 300 )) || grep -qvE "$DOC_ONLY" <<<"$files"; then
             echo '::error::이 커밋 뒤에 배포 대상 파일이 바뀌어 업로드하지 않습니다. 그 커밋의 배포가 이어서 실행됩니다.'
             exit 1
           fi
