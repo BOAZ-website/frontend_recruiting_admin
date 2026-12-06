@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ApiError } from '@/shared/api/apiError';
+import { click, getByText, render, type Rendered } from '@/test/dom';
+
+import { ApplicantAnswersSection } from './ApplicantAnswersSection';
+
+let screen: Rendered;
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.spyOn(window, 'alert').mockImplementation(() => {});
+});
+afterEach(() => {
+  screen?.unmount();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const advance = () => act(async () => vi.advanceTimersByTimeAsync(3_000));
+
+describe('지원서 답변 자동 재시도', () => {
+  it('로딩과 버튼 없이 3회 실패 뒤 안내하고 더 요청하지 않는다', async () => {
+    const fetchAnswers = vi.fn(async () => {
+      throw new Error('연결 실패');
+    });
+    screen = await render(
+      <ApplicantAnswersSection
+        applicantId={1}
+        fetchAnswers={fetchAnswers}
+        missingAction={{ label: '목록으로', onClick: vi.fn() }}
+      />,
+    );
+    expect(document.querySelector('[role="status"], [role="alert"], button')).toBeNull();
+    await advance();
+    expect(fetchAnswers).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    await advance();
+    expect(fetchAnswers).toHaveBeenCalledTimes(3);
+    expect(window.alert).toHaveBeenCalledWith(
+      '지원서를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.',
+    );
+    expect(document.querySelector('button')).toBeNull();
+    await advance();
+    expect(fetchAnswers).toHaveBeenCalledTimes(3);
+    expect(window.alert).toHaveBeenCalledTimes(1);
+  });
+
+  it('재시도에 성공하면 실패 안내 없이 답변을 표시한다', async () => {
+    const fetchAnswers = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('연결 실패'))
+      .mockResolvedValue([]);
+    screen = await render(
+      <ApplicantAnswersSection
+        applicantId={1}
+        fetchAnswers={fetchAnswers}
+        missingAction={{ label: '목록으로', onClick: vi.fn() }}
+      />,
+    );
+    await advance();
+    await advance();
+    expect(fetchAnswers).toHaveBeenCalledTimes(2);
+    expect(window.alert).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it.each([
+    [404, 'APPLICATION_NOT_FOUND', '목록으로'],
+    [403, 'ACCESS_DENIED', '닫기'],
+  ])('%s 안내에서는 자동 재시도 없이 기존 동작을 유지한다', async (status, code, label) => {
+    const fetchAnswers = vi.fn(async () => {
+      throw new ApiError(status as number, code as string, '');
+    });
+    const onClick = vi.fn();
+    screen = await render(
+      <ApplicantAnswersSection
+        applicantId={1}
+        fetchAnswers={fetchAnswers}
+        missingAction={{ label: '목록으로', onClick }}
+        deniedAction={{ label: '닫기', onClick }}
+      />,
+    );
+    await advance();
+    expect(fetchAnswers).toHaveBeenCalledTimes(1);
+    expect(window.alert).not.toHaveBeenCalled();
+    await click(getByText(document, 'button', label as string));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,8 +1,44 @@
+import { useEffect, useRef, useState } from 'react';
+
 import { ApiError } from '@/shared/api/apiError';
 import { useLoaded } from '@/shared/lib/useLoaded';
 
 import type { ApplicantAnswerDto } from '../model/types';
 import { ApplicantAnswerList } from './ApplicantAnswerList';
+
+const RETRY_DELAY_MS = 3_000;
+const MAX_AUTO_RETRY_FAILURES = 3;
+
+function AnswerLoadFailure({
+  error,
+  isLoading,
+  onRetry,
+}: {
+  error: Error;
+  isLoading: boolean;
+  onRetry: () => void;
+}) {
+  const [failures, setFailures] = useState({ error: null as Error | null, count: 0 });
+  if (!isLoading && failures.error !== error) {
+    setFailures({ error, count: failures.count + 1 });
+  }
+  const exhausted = failures.count >= MAX_AUTO_RETRY_FAILURES;
+  const notified = useRef(false);
+
+  useEffect(() => {
+    if (!exhausted || isLoading || notified.current) return;
+    notified.current = true;
+    window.alert('지원서를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.');
+  }, [exhausted, isLoading]);
+
+  useEffect(() => {
+    if (isLoading || exhausted) return;
+    const timer = window.setTimeout(onRetry, RETRY_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [error, isLoading, exhausted, onRetry]);
+
+  return <div className="min-h-[240px]" />;
+}
 
 interface ApplicantAnswersSectionProps {
   applicantId: number;
@@ -24,6 +60,17 @@ export function ApplicantAnswersSection({
   const errorCode = answers.error instanceof ApiError ? answers.error.code : null;
 
   if (answers.error) {
+    const isLoadFailure = errorCode !== 'APPLICATION_NOT_FOUND' && errorCode !== 'ACCESS_DENIED';
+    if (isLoadFailure) {
+      return (
+        <AnswerLoadFailure
+          key={applicantId}
+          error={answers.error}
+          isLoading={answers.isLoading}
+          onRetry={answers.reload}
+        />
+      );
+    }
     const action =
       errorCode === 'APPLICATION_NOT_FOUND'
         ? missingAction
@@ -45,14 +92,10 @@ export function ApplicantAnswersSection({
       </div>
     );
   }
-  // 처음 읽을 때만 안내를 보인다. 다른 지원자로 넘어가며 다시 읽을 때는 앞 답변 자리만 남기고 글은 숨겨,
+  // 읽는 동안 문구 없이 영역 높이를 유지한다. 다른 지원자로 넘어갈 때는 앞 답변 자리만 남기고 글은 숨겨,
   // 화면 높이가 줄었다 늘며 튀지 않게 하면서도 앞사람 답변을 보고 평가하지 않게 한다.
   if (!answers.data) {
-    return (
-      <p role="status" className="py-10 text-center text-sm text-slate-500">
-        지원서를 불러오는 중입니다.
-      </p>
-    );
+    return <div className="min-h-[240px]" />;
   }
   const isOtherApplicant = answers.dataKey !== String(applicantId);
   return (
