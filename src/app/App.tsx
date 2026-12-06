@@ -24,6 +24,7 @@ import { ListLoading } from '@/pages/recruiting-evaluation/ui/ListLoading';
 import { setSessionExpiredHandler } from '@/shared/api/client';
 import boazLogo from '@/shared/assets/boaz-logo.png';
 import { focusOnAttach } from '@/shared/lib/focusOnAttach';
+import { syncSpin } from '@/shared/lib/syncSpin';
 import { confirmLeave } from '@/shared/lib/leaveGuard';
 import { LoginScreen } from '@/widgets/login-modal/ui/LoginScreen';
 
@@ -469,17 +470,40 @@ export default function App() {
   }
   if (session === undefined) {
     return (
-      // 확인 창에서 다시 시도한 뒤에는 포커스가 body에 있으므로, 이 표시로 옮겨 화면 읽기 프로그램이 상태를 읽게 한다.
-      // 지원자 목록 로딩(ListLoading)과 같은 모양이다. 일시 장애 자동 재시도 동안에도 이 화면이 보인다.
-      <div
-        role="status"
-        tabIndex={-1}
-        key={restoreAttempt}
-        ref={restoreAttempt > 0 ? focusOnAttach : undefined}
-        className="flex h-full flex-col items-center justify-center gap-3"
-      >
-        <LoaderCircle size={28} className="animate-spin text-slate-400" aria-hidden="true" />
-        <p className="text-sm text-slate-500">불러오는 중입니다.</p>
+      // 로그인을 확인한 뒤의 화면(사이드바·머리·본문 여백·제목 줄)과 같은 자리에 로딩 표시를 두어, 다음 단계로 넘어가도
+      // 로딩 표시가 옆이나 아래로 밀리지 않고 하나로 이어져 보이게 한다(#66). 사이드바·머리·제목 줄은 자리만 비워 둔다.
+      <div className="flex h-full bg-[#f8fafc]">
+        {isSidebarOpen && <div className="w-60 shrink-0" />}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="h-14 shrink-0" />
+          <main className="flex-1 overflow-y-auto px-8 py-7">
+            <div className="evaluation-page evaluation-scale space-y-6">
+              <div aria-hidden="true" className="invisible">
+                <EvaluationHeading
+                  mainTab={savedMenu.tab}
+                  track={savedMenu.tab === 'my' ? savedMenu.track : 'ANALYSIS'}
+                />
+              </div>
+              {/* 확인 창에서 다시 시도한 뒤에는 포커스가 body에 있으므로, 이 표시로 옮겨 화면 읽기 프로그램이 상태를 읽게 한다.
+                지원자 목록 로딩(ListLoading)과 같은 모양이다. 일시 장애 자동 재시도 동안에도 이 화면이 보인다. */}
+              <div
+                role="status"
+                tabIndex={-1}
+                key={restoreAttempt}
+                ref={restoreAttempt > 0 ? focusOnAttach : undefined}
+                className="flex min-h-[50vh] flex-col items-center justify-center gap-3"
+              >
+                <LoaderCircle
+                  ref={syncSpin}
+                  size={28}
+                  className="animate-spin text-slate-400"
+                  aria-hidden="true"
+                />
+                <p className="text-sm text-slate-500">불러오는 중입니다.</p>
+              </div>
+            </div>
+          </main>
+        </div>
       </div>
     );
   }
