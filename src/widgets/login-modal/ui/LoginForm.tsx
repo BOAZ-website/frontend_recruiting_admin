@@ -14,7 +14,8 @@ const LOGIN_LABEL = 'block text-sm font-medium text-slate-500';
 const LOGIN_INPUT_BASE =
   'w-full border-0 border-b bg-transparent px-0 py-2 text-sm text-slate-900 outline-none transition-colors';
 const LOGIN_INPUT = `${LOGIN_INPUT_BASE} border-slate-300 focus:border-slate-500`;
-const LOGIN_INPUT_ERROR = `${LOGIN_INPUT_BASE} border-red-500`;
+// 오류 칸도 평소 칸처럼 포커스가 오면 밑줄을 진하게 해 어느 칸에 있는지 보인다.
+const LOGIN_INPUT_ERROR = `${LOGIN_INPUT_BASE} border-red-500 focus:border-red-800`;
 
 /** 입력칸 오른쪽 끝의 버튼 묶음(보기·지우기). */
 const FIELD_ACTIONS = 'absolute top-1/2 right-0 flex -translate-y-1/2 items-center';
@@ -25,7 +26,7 @@ interface LoginFormProps {
 }
 
 /**
- * 아이디·비밀번호 입력과 로그인 버튼. 로그인 화면(LoginScreen)과 로그인 창(LoginModal)이 함께 쓴다.
+ * 아이디·비밀번호 입력과 로그인 버튼. 로그인 화면(LoginScreen)이 쓴다.
  * 아이디·비밀번호를 로그인 API(POST /api/v1/auth/login)로 보내고, 성공하면 세션을 넘긴다.
  * 운영진 계정과 HOST 계정 판정은 서버가 한다. 실패하면 서버가 돌려준 사유를 보인다.
  */
@@ -178,7 +179,8 @@ export function LoginForm({ onLoginSuccess }: LoginFormProps) {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="h-12 w-full cursor-pointer rounded-sm bg-sky-700 text-sm font-bold text-white transition-colors hover:bg-sky-800 active:bg-sky-900 disabled:cursor-not-allowed disabled:opacity-60"
+          // 전역 규칙(index.css)이 outline을 지우므로, Tab으로 왔을 때 다른 버튼과 같은 1px 선(ring)을 버튼 밖 2px에 두른다.
+          className="h-12 w-full cursor-pointer rounded-sm bg-sky-700 text-sm font-bold text-white transition-colors hover:bg-sky-800 focus-visible:ring-1 focus-visible:ring-slate-400 focus-visible:ring-offset-2 active:bg-sky-900 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting ? '로그인 중' : '로그인'}
         </button>

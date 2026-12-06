@@ -50,6 +50,18 @@ describe('로그인 입력', () => {
     expect(field('login-password').type).toBe('password');
   });
 
+  it('비밀번호 보기 버튼은 눌러도 이름이 그대로이고, 보이는지는 눌림 상태로만 알린다', async () => {
+    // 이름까지 바뀌면 화면 읽기 프로그램이 "비밀번호 숨기기, 눌림"처럼 상태를 두 번 읽는다.
+    await typeInto(field('login-password'), 'secret');
+    const toggle = getBySelector(document, 'button[aria-controls="login-password"]');
+    expect(toggle.getAttribute('aria-label')).toBe('비밀번호 보기');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    await click(toggle);
+    expect(toggle.getAttribute('aria-label')).toBe('비밀번호 보기');
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(field('login-password').type).toBe('text');
+  });
+
   it('R-19: 서버 오류 뒤 포커스를 비밀번호 칸으로 돌린다', async () => {
     loginMock.mockRejectedValue(
       new ApiError(401, 'INVALID_CREDENTIALS', '아이디 또는 비밀번호가 올바르지 않습니다.'),
