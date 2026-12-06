@@ -58,9 +58,9 @@ jobs:
           fi
 
       - name: Checkout workflow revision
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
 
@@ -86,7 +86,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
 
       - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -134,7 +134,7 @@ jobs:
           NODE
 
       - name: Upload build artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dist
           path: dist/
@@ -174,7 +174,7 @@ jobs:
           fi
 
       - name: Download build artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: dist
           path: dist/
@@ -202,13 +202,15 @@ jobs:
           backup="$RUNNER_TEMP/bucket-backup"
           test -s "$backup/index.html" \
             || { echo '::error::백업에 index.html이 없어 복구에 쓸 수 없습니다.'; exit 1; }
+          test -d "$backup/assets" \
+            || { echo '::error::백업에 assets/ 폴더가 없어 복구에 쓸 수 없습니다.'; exit 1; }
           asset_files="$(find "$backup/assets" -type f -print -quit)"
           test -n "$asset_files" \
             || { echo '::error::백업에 assets 파일이 없어 복구에 쓸 수 없습니다.'; exit 1; }
 
       # restore.yml에서 실행 번호와 고정 artifact 이름으로 선택함. 기존 백업은 덮어쓰지 않음.
       - name: Upload bucket backup
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: admin-bucket-backup
           path: ${{ runner.temp }}/bucket-backup/
