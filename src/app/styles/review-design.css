@@ -88,6 +88,14 @@
   background-color: color-mix(in oklab, var(--color-slate-100) 70%, transparent);
   box-shadow: inset 0 0 0 1px var(--color-slate-400);
 }
+/* 표가 넘쳐 가로 스크롤이 생기면 브라우저가 스크롤 상자를 Tab 순서에 넣는다(←/→로 잘린 칸을 봄). 표시가 없으면 Tab이 멈춘 것처럼
+   보이므로 문항과 같은 색의 선을 표 바깥에 그린다. 안쪽 그림자는 표 칸 배경에 가려져 바깥 선(outline)으로 그리고,
+   전역 규칙(index.css)의 outline: none !important를 이기려고 이름 버튼처럼 !important를 쓴다. */
+.evaluation-page .review-answer-grid-scroll:focus-visible {
+  border-radius: 4px;
+  outline: 1px solid var(--color-slate-400) !important;
+  outline-offset: 4px;
+}
 /* 개인 평가 화면의 답변 상자는 안쪽 여백이 0이라 선이 글자에 붙는다. 상자를 양옆으로 12px 넓히고 같은 만큼 안쪽 여백을 줘
    글자 자리는 그대로 두고, 문항 영역은 그 여백만큼 넓혀 선과 글자 사이를 띄운다(상자 밖으로 나가지 않아 잘리지 않는다). */
 .evaluation-page .review-scroll[aria-labelledby='review-answers-title'] {
