@@ -54,6 +54,15 @@ describe('다시 시도 뒤 로딩 표시', () => {
   });
 });
 
+describe('로딩 스피너 회전 위치', () => {
+  it('다시 그려져도 회전이 이어져 보이도록 시계에 맞춘 animation-delay를 둔다', async () => {
+    vi.setSystemTime(12_340);
+    screen = await render(view(null, vi.fn(), true));
+    expect(document.querySelector('svg')?.style.animationDelay).toBe('-340ms');
+    expect(document.querySelector('[role="status"]')?.textContent).toBe('불러오는 중입니다.');
+  });
+});
+
 describe('목록 불러오기 연속 실패', () => {
   it('3초 뒤 저절로 다시 읽다가 연속 3번 실패하면 안내와 다시 시도 버튼을 보이고 멈춘다', async () => {
     const onRetry = vi.fn();

@@ -350,3 +350,49 @@ describe('사이드바 여닫기 다음 Tab은 로그아웃', () => {
     expect((await keyDown(logoutButton(), 'Tab', { shiftKey: true })).defaultPrevented).toBe(false);
   });
 });
+
+describe('첫 화면 로딩 표시(#66)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('로그인 확인 중과 공고 읽는 중이 같은 문구이고, 스피너 회전 위치를 시계에 맞춰 이어져 보이게 한다', async () => {
+    localStorage.setItem('boaz_recruit_sidebar_open', 'true');
+    let resolveRestore: (value: Awaited<ReturnType<typeof restoreSession>>) => void = () => {};
+    vi.mocked(restoreSession).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRestore = resolve;
+      }),
+    );
+    vi.mocked(fetchRecruitments).mockReturnValueOnce(new Promise(() => {}));
+    const now = vi.spyOn(Date, 'now').mockReturnValue(5_250);
+
+    screen = await render(<App />);
+    const restoring = getBySelector(document, '[role="status"]');
+    expect(restoring.textContent).toBe('불러오는 중입니다.');
+    expect(restoring.querySelector('svg')?.style.animationDelay).toBe('-250ms');
+    // 사이드바가 생길 자리를 비워 두어 로딩 표시가 옆으로 밀리지 않는다.
+    expect(
+      document.querySelector('main')?.parentElement?.previousElementSibling?.className,
+    ).toContain('w-60');
+    // 로그인 뒤 본문 위에 생기는 머리(h-14) 자리도 비워 두어 아래로 밀리지 않는다.
+    expect(document.querySelector('main')?.previousElementSibling?.className).toContain('h-14');
+
+    now.mockReturnValue(7_600);
+    resolveRestore({ status: 'ok', session: account({ adminId: 2 }) });
+    await waitFor(() => expect(document.querySelector('aside')).not.toBeNull());
+
+    const loadingRecruitments = getBySelector(document, '[role="status"]');
+    expect(loadingRecruitments.textContent).toBe('불러오는 중입니다.');
+    expect(loadingRecruitments.querySelector('svg')?.style.animationDelay).toBe('-600ms');
+  });
+
+  it('사이드바를 접어 두었으면 자리를 비우지 않는다', async () => {
+    localStorage.setItem('boaz_recruit_sidebar_open', 'false');
+    vi.mocked(restoreSession).mockReturnValueOnce(new Promise(() => {}));
+
+    screen = await render(<App />);
+    expect(document.querySelector('main')?.parentElement?.previousElementSibling).toBeNull();
+  });
+});
