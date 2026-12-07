@@ -21,4 +21,9 @@
   :is(input, textarea, select):focus-visible {
     outline: 1px solid CanvasText !important;
   }
+  /* 드롭다운에서 방향키로 가리킨 항목은 바탕색으로만 보여 이 모드에서 사라지므로 윤곽선을 둔다. */
+  [role='option'][data-active='true'] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
 }

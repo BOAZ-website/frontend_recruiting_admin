@@ -112,6 +112,12 @@ describe.each(['select', 'filter'] as const)('%s 드롭다운 키보드(C-02, N2
       'false',
     ]);
     expect(button().getAttribute('aria-activedescendant')).toBe(options[1]?.id);
+    // 고대비 모드 윤곽선(index.css)이 이 속성에 걸려 있다.
+    expect(options.map((option) => option.getAttribute('data-active'))).toEqual([
+      'false',
+      'true',
+      'false',
+    ]);
     if (kind === 'select') expect(screen.container.contains(options[1] ?? null)).toBe(false);
   });
 });
