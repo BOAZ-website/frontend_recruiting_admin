@@ -1193,17 +1193,18 @@
   margin-bottom: calc(0.8125 * var(--u));
 }
 /* 제목과 답변은 16px, 문항 사이 선은 위아래 24px로 구분함.
-   문항의 기존 포커스 안쪽 여백 12px를 포함하여 간격을 계산함. */
+   문항의 기존 포커스 안쪽 여백 12px를 포함하여 간격을 계산함.
+   선은 문항 상자 밖(바깥 여백)에 그려 키보드 포커스 테두리 안에 들어가지 않게 함. */
 .evaluation-page .review-question {
   position: relative;
 }
 .evaluation-page .review-question + .review-question {
-  margin-top: 0;
-  padding-top: 36px;
+  margin-top: 24px;
+  padding-top: 12px;
 }
 .evaluation-page .review-question + .review-question::before {
   position: absolute;
-  top: 12px;
+  top: -12px;
   right: 12px;
   left: 12px;
   height: 1px;
