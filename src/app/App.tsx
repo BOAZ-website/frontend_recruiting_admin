@@ -24,8 +24,8 @@ import { ListLoading } from '@/pages/recruiting-evaluation/ui/ListLoading';
 import { setSessionExpiredHandler } from '@/shared/api/client';
 import boazLogo from '@/shared/assets/boaz-logo.png';
 import { focusOnAttach } from '@/shared/lib/focusOnAttach';
-import { syncSpin } from '@/shared/lib/syncSpin';
 import { confirmLeave } from '@/shared/lib/leaveGuard';
+import { syncSpin } from '@/shared/lib/syncSpin';
 import { LoginScreen } from '@/widgets/login-modal/ui/LoginScreen';
 
 // 사이드바를 펼쳐 둘지. 브라우저마다 기억한다.
@@ -478,6 +478,8 @@ export default function App() {
           <div className="h-14 shrink-0" />
           <main className="flex-1 overflow-y-auto px-8 py-7">
             <div className="evaluation-page evaluation-scale space-y-6">
+              {/* 로그인 전이라 계정의 부문을 몰라, 기억해 둔 메뉴와 'ANALYSIS'로 자리만 잡는다. 보이지 않게 그리며, 제목 줄 높이는
+                값과 무관하게 같아 로그인 뒤 실제 제목과 달라도 화면이 움직이지 않는다. */}
               <div aria-hidden="true" className="invisible">
                 <EvaluationHeading
                   mainTab={savedMenu.tab}
@@ -610,6 +612,8 @@ export default function App() {
     </nav>
   );
 
+  // 바깥 배경(bg-[#f8fafc])·사이드바 폭(w-60)·머리 높이(h-14)·본문 여백(px-8 py-7)은 로그인 확인 중 화면(위 `session === undefined` 분기)과
+  // 크기·여백을 맞춘 값이다. 바꾸면 그쪽도 함께 바꾼다(#66).
   return (
     <div className="flex h-full bg-[#f8fafc]">
       {/* 사이드바는 접어도 그려 두고 폭만 0으로 줄인다. 폭이 부드럽게 바뀌어 본문(표 등)도 함께 천천히 늘고 준다.
