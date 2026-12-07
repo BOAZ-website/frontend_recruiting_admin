@@ -4,7 +4,7 @@
  */
 export function ProxyBanner() {
   return (
-    <div className="flex h-7 shrink-0 items-center justify-center gap-2 bg-amber-300 px-4 text-xs font-semibold text-amber-950">
+    <div className="flex min-h-7 shrink-0 flex-wrap items-center justify-center gap-x-2 bg-amber-300 px-4 py-1 text-center text-xs font-semibold text-amber-950">
       <span>운영 데이터에 연결됨</span>
       <span className="font-normal">평가 저장·최종 판정은 누르지 않습니다</span>
     </div>
