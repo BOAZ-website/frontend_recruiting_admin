@@ -93,6 +93,7 @@ function AnswerGrid({ layout, answer }: { layout: TableLayout; answer: TableAnsw
  */
 export function ApplicantAnswerList({ answers }: ApplicantAnswerListProps) {
   const baseId = useId();
+  const hasTextQuestion = answers.some((answer) => answer.type === 'TEXT');
   return (
     <>
       {answers.map((answer) => (
@@ -145,7 +146,7 @@ export function ApplicantAnswerList({ answers }: ApplicantAnswerListProps) {
           )}
         </section>
       ))}
-      {!answers.length && (
+      {!hasTextQuestion && (
         <p className="review-answer review-answers-empty">제출된 답변이 없습니다.</p>
       )}
     </>

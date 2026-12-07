@@ -66,6 +66,25 @@ describe('#55 보조 설명과 글자 수', () => {
 });
 
 describe('V-13 빈 답변 표시', () => {
+  it('표만 저장돼 있으면 선택 상태를 유지하고 서술형 답변 없음 안내를 한 번 표시한다', async () => {
+    screen = await render(
+      <ApplicantAnswerList
+        answers={[
+          answerOf({
+            type: 'TABLE',
+            answer: { 토요일: ['오후'] },
+            table_layout: { rows: ['토요일'], columns: ['오전', '오후'], multiple: true },
+          }),
+        ]}
+      />,
+    );
+    expect(screen.container.querySelectorAll('[data-checked="true"]')).toHaveLength(1);
+    expect(screen.container.querySelectorAll('.review-answers-empty')).toHaveLength(1);
+    expect(screen.container.querySelector('table')?.nextElementSibling).toBeNull();
+    expect(screen.container.lastElementChild?.textContent).toBe('제출된 답변이 없습니다.');
+    expect(screen.container.querySelectorAll('section')).toHaveLength(1);
+  });
+
   it('빈 문항은 제목을 남기고 옆에 미작성만 두며 답변 자리를 그리지 않는다', async () => {
     screen = await render(
       <ApplicantAnswerList
