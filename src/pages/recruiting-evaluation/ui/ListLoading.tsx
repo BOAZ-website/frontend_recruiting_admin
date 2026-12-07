@@ -3,6 +3,7 @@ import { LoaderCircle } from 'lucide-react';
 
 import { ApiError } from '@/shared/api/client';
 import { focusOnAttach } from '@/shared/lib/focusOnAttach';
+import { syncSpin } from '@/shared/lib/syncSpin';
 import { RETRY_BTN } from '@/shared/ui/systemStyles';
 
 import { FORBIDDEN_MESSAGE, InvalidResponseError } from '../model/applicantResponse';
@@ -108,7 +109,8 @@ export function ListLoading({
   error,
   isLoading,
   onRetry,
-  message = '지원자 목록을 불러오는 중입니다.',
+  // 첫 화면의 로그인 확인(App)과 같은 문구라 단계가 바뀌어도 그대로 보인다(#66).
+  message = '불러오는 중입니다.',
   failureMessage = '목록을 불러오지 못했습니다.',
   minHeightClassName = 'min-h-[50vh]',
   onForbidden,
@@ -206,7 +208,12 @@ export function ListLoading({
       ref={retryCount > 0 ? focusOnAttach : undefined}
       className={`flex ${minHeightClassName} flex-col items-center justify-center gap-3`}
     >
-      <LoaderCircle size={28} className="animate-spin text-slate-400" aria-hidden="true" />
+      <LoaderCircle
+        ref={syncSpin}
+        size={28}
+        className="animate-spin text-slate-400"
+        aria-hidden="true"
+      />
       <p className="text-sm text-slate-500">{message}</p>
     </div>
   );

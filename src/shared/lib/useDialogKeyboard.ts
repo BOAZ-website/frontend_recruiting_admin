@@ -41,10 +41,23 @@ export function useDialogKeyboard(
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      // ponytail: 탭 순서에 없는 창 안 요소에서 Tab을 누르면 DOM상 다음 요소가 아니라 첫 요소로 간다. 그런 요소가 창 중간에 생기면 위치 비교로 바꾼다.
-      // 포커스가 창 밖이거나 탭 순서에 없는 요소(예: tabIndex -1인 제목)에 있으면 index가 -1이다.
-      // 그때 브라우저 기본 이동에 맡기면 Shift+Tab이 창 뒤로 빠지므로 창 안 끝 요소로 보낸다.
-      const index = focusable.indexOf(document.activeElement as HTMLElement);
+      // 포커스가 창 밖이거나 위 목록에 없는 요소(예: tabIndex -1인 제목, 브라우저가 Tab 순서에 넣는 가로 스크롤 상자)에 있으면 index가 -1이다.
+      // 창 안 요소면 DOM 위치로 바로 다음(Shift+Tab은 바로 앞) 요소로 보낸다. 없거나 창 밖이면 브라우저 기본 이동에 맡기지 않고
+      // 창 안 끝 요소로 보낸다(기본 이동은 Shift+Tab이 창 뒤로 빠진다).
+      const active = document.activeElement as HTMLElement | null;
+      const index = focusable.indexOf(active as HTMLElement);
+      if (index === -1 && active && container.contains(active)) {
+        const isAfter = (el: HTMLElement) =>
+          Boolean(active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+        const target = event.shiftKey
+          ? [...focusable].reverse().find((el) => !isAfter(el))
+          : focusable.find(isAfter);
+        if (target) {
+          event.preventDefault();
+          target.focus();
+          return;
+        }
+      }
       if (event.shiftKey && index <= 0) {
         event.preventDefault();
         last.focus();

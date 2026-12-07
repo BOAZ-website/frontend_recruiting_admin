@@ -3,7 +3,8 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 
-const PROXY_PATH = '/api-proxy';
+import { PROXY_PATH, isProxyApiBaseUrl } from './src/shared/api/proxyPath.ts';
+
 const REFRESH_COOKIE = 'admin_refresh_token';
 // 프록시를 켜도 되는 개발 서버 주소. 지정하지 않으면(undefined) Vite가 localhost에만 연다.
 const LOOPBACK_HOSTS: readonly (string | boolean | undefined)[] = [
@@ -35,23 +36,26 @@ export default defineConfig(({ command, mode, isPreview }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const proxyTarget = env.DEV_PROXY_TARGET;
   const isDevServer = command === 'serve' && !isPreview;
-  // 화면은 /api-proxy를 부르는데 프록시가 꺼져 있으면 /api-proxy/...에 index.html이 돌아와 원인을 찾기 어렵다.
-  // client.ts의 apiBaseUrl()처럼 끝의 /를 지우고 비교한다(/api-proxy/도 같은 주소로 부른다).
-  const apiBaseUrl = env.VITE_API_BASE_URL?.replace(/\/+$/, '');
-  // /api-proxy는 개발 서버에만 있다. 이 값으로 빌드하면 배포 화면의 로그인·API가 모두 깨지므로 빌드를 멈춘다.
-  if (command === 'build' && apiBaseUrl === PROXY_PATH) {
+  // 화면은 /api-proxy(또는 /api-proxy/v1 같은 하위 경로)를 부르는데 프록시가 꺼져 있으면 index.html이 돌아와 원인을 찾기 어렵다.
+  const apiBaseUrl = env.VITE_API_BASE_URL;
+  const isProxyBase = isProxyApiBaseUrl(apiBaseUrl);
+  // 이 값은 개발 서버에만 통한다. 이 값으로 빌드하면 배포 화면의 로그인·API가 모두 깨지므로 빌드를 멈춘다.
+  if (command === 'build' && isProxyBase) {
     throw new Error(
-      `[vite] VITE_API_BASE_URL=${PROXY_PATH}로는 빌드하지 않습니다. 개발용 값이 읽혔는지(--mode development, .env 파일) 확인하세요.`,
+      `[vite] VITE_API_BASE_URL=${apiBaseUrl}로는 빌드하지 않습니다. 개발용 값이 읽혔는지(--mode development, .env 파일) 확인하세요.`,
     );
   }
-  if (isDevServer && apiBaseUrl === PROXY_PATH && !proxyTarget) {
+  if (isDevServer && isProxyBase && !proxyTarget) {
     console.warn(
-      `[vite] VITE_API_BASE_URL=${PROXY_PATH}인데 DEV_PROXY_TARGET이 없어 프록시를 켜지 않았습니다. .env.development.local을 확인하고 개발 서버를 다시 시작하세요.`,
+      `[vite] VITE_API_BASE_URL=${apiBaseUrl}인데 DEV_PROXY_TARGET이 없어 프록시를 켜지 않았습니다. .env.development.local을 확인하고 개발 서버를 다시 시작하세요.`,
     );
   }
   const isProxyOn = isDevServer && Boolean(proxyTarget);
   return {
     plugins: [react(), tailwindcss(), ...(isProxyOn ? [loopbackOnlyProxy()] : [])],
+    // 화면의 "운영 데이터에 연결됨" 띠가 실제로 프록시가 켜졌을 때만 뜨게 알려 주는 내부 상수다(.env에 쓰는 값이 아님).
+    // 빌드·preview에서는 항상 false다.
+    define: { __BOAZ_DEV_PROXY_ON__: JSON.stringify(isProxyOn) },
     server: isProxyOn
       ? {
           proxy: {

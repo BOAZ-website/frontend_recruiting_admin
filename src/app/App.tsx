@@ -25,6 +25,7 @@ import { setSessionExpiredHandler } from '@/shared/api/client';
 import boazLogo from '@/shared/assets/boaz-logo.png';
 import { focusOnAttach } from '@/shared/lib/focusOnAttach';
 import { confirmLeave } from '@/shared/lib/leaveGuard';
+import { syncSpin } from '@/shared/lib/syncSpin';
 import { LoginScreen } from '@/widgets/login-modal/ui/LoginScreen';
 
 // 사이드바를 펼쳐 둘지. 브라우저마다 기억한다.
@@ -154,8 +155,9 @@ export default function App() {
   const [session, setSession] = useState<AuthSession | null | undefined>(undefined);
   // 새로고침 뒤 로그인 상태를 확인하지 못했는지(연결 끊김·서버 오류). 브라우저 확인 창으로 다시 시도할지 묻는다.
   const [isRestoreFailed, setIsRestoreFailed] = useState(false);
-  // 되살린 계정 정보가 이 화면이 아는 모양이 아닌지(모르는 역할 등). 안내 화면을 보인다.
-  const [isAccountInvalid, setIsAccountInvalid] = useState(false);
+  // 되살린 계정 정보가 이 화면이 아는 모양이 아니면(모르는 역할 등) 안내 화면을 보인다. null이면 정상이다.
+  // adminId는 토큰을 비우기 전에 읽은 계정 id다(모르면 null). 로그아웃이 다른 탭에서 새로 로그인한 계정을 끊지 않게 넘긴다(#64).
+  const [invalidAccount, setInvalidAccount] = useState<{ adminId: number | null } | null>(null);
   // 확인 창에서 다시 시도를 고를 때마다 올려 로그인 상태 확인을 다시 한다.
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [recruitments, setRecruitments] = useState<RecruitmentDto[] | null>(null);
@@ -298,7 +300,7 @@ export default function App() {
           return;
         }
         if (restored.status === 'invalidAccount') {
-          setIsAccountInvalid(true);
+          setInvalidAccount({ adminId: restored.adminId });
           return;
         }
         if (restored.status === 'ok' && !claimScreenMemory(restored.session.adminId)) {
@@ -319,17 +321,17 @@ export default function App() {
   // 창은 화면을 멈추므로 다음 그리기 뒤로 미룬다(아래 로그인 확인 실패 창과 같다).
   // 서버의 로그인(쿠키)을 끝내야 새로고침 때 같은 안내로 돌아오지 않는다. 로그아웃이 실패해도 로그인 화면은 보인다.
   useEffect(() => {
-    if (!isAccountInvalid) return;
+    if (!invalidAccount) return;
     let timer: number | undefined;
     const frame = window.requestAnimationFrame(() => {
       timer = window.setTimeout(() => {
         window.alert(INVALID_ACCOUNT_ALERT);
-        void logout()
+        void logout(invalidAccount.adminId)
           .catch(() => {})
           .finally(() => {
             forgetScreenMemory();
             forgetRecoveredDrafts();
-            setIsAccountInvalid(false);
+            setInvalidAccount(null);
             setSession(null);
           });
       }, 0);
@@ -338,7 +340,7 @@ export default function App() {
       window.cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
-  }, [isAccountInvalid]);
+  }, [invalidAccount]);
 
   // 창은 화면을 멈추므로, 바로 띄우면 직전의 로딩 표시가 창 뒤에 남는다. 다음 그리기 뒤로 미뤄 빈 화면이 그려진 다음에 띄운다.
   // 연결이 끊겼을 수 있어 취소해도 서버 로그아웃은 부르지 않는다. 크롬이 창을 막으면 confirm이 바로 false라 로그인 화면으로 간다.
@@ -459,7 +461,7 @@ export default function App() {
     if (confirmLeave(go)) go();
   };
 
-  if (isAccountInvalid) {
+  if (invalidAccount) {
     // 브라우저 알림창이 뜨는 동안은 빈 화면이다(위 effect).
     return <main className="h-full" />;
   }
@@ -469,17 +471,42 @@ export default function App() {
   }
   if (session === undefined) {
     return (
-      // 확인 창에서 다시 시도한 뒤에는 포커스가 body에 있으므로, 이 표시로 옮겨 화면 읽기 프로그램이 상태를 읽게 한다.
-      // 지원자 목록 로딩(ListLoading)과 같은 모양이다. 일시 장애 자동 재시도 동안에도 이 화면이 보인다.
-      <div
-        role="status"
-        tabIndex={-1}
-        key={restoreAttempt}
-        ref={restoreAttempt > 0 ? focusOnAttach : undefined}
-        className="flex h-full flex-col items-center justify-center gap-3"
-      >
-        <LoaderCircle size={28} className="animate-spin text-slate-400" aria-hidden="true" />
-        <p className="text-sm text-slate-500">불러오는 중입니다.</p>
+      // 로그인을 확인한 뒤의 화면(사이드바·머리·본문 여백·제목 줄)과 같은 자리에 로딩 표시를 두어, 다음 단계로 넘어가도
+      // 로딩 표시가 옆이나 아래로 밀리지 않고 하나로 이어져 보이게 한다(#66). 사이드바·머리·제목 줄은 자리만 비워 둔다.
+      <div className="flex h-full bg-[#f8fafc]">
+        {isSidebarOpen && <div className="w-60 shrink-0" />}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="h-14 shrink-0" />
+          <main className="flex-1 overflow-y-auto px-8 py-7">
+            <div className="evaluation-page evaluation-scale space-y-6">
+              {/* 로그인 전이라 계정의 부문을 몰라, 기억해 둔 메뉴와 'ANALYSIS'로 자리만 잡는다. 보이지 않게 그리며, 제목 줄 높이는
+                값과 무관하게 같아 로그인 뒤 실제 제목과 달라도 화면이 움직이지 않는다. */}
+              <div aria-hidden="true" className="invisible">
+                <EvaluationHeading
+                  mainTab={savedMenu.tab}
+                  track={savedMenu.tab === 'my' ? savedMenu.track : 'ANALYSIS'}
+                />
+              </div>
+              {/* 확인 창에서 다시 시도한 뒤에는 포커스가 body에 있으므로, 이 표시로 옮겨 화면 읽기 프로그램이 상태를 읽게 한다.
+                지원자 목록 로딩(ListLoading)과 같은 모양이다. 일시 장애 자동 재시도 동안에도 이 화면이 보인다. */}
+              <div
+                role="status"
+                tabIndex={-1}
+                key={restoreAttempt}
+                ref={restoreAttempt > 0 ? focusOnAttach : undefined}
+                className="flex min-h-[50vh] flex-col items-center justify-center gap-3"
+              >
+                <LoaderCircle
+                  ref={syncSpin}
+                  size={28}
+                  className="animate-spin text-slate-400"
+                  aria-hidden="true"
+                />
+                <p className="text-sm text-slate-500">불러오는 중입니다.</p>
+              </div>
+            </div>
+          </main>
+        </div>
       </div>
     );
   }
@@ -586,6 +613,8 @@ export default function App() {
     </nav>
   );
 
+  // 바깥 배경(bg-[#f8fafc])·사이드바 폭(w-60)·머리 높이(h-14)·본문 여백(px-8 py-7)은 로그인 확인 중 화면(위 `session === undefined` 분기)과
+  // 크기·여백을 맞춘 값이다. 바꾸면 그쪽도 함께 바꾼다(#66).
   return (
     <div className="flex h-full bg-[#f8fafc]">
       {/* 사이드바는 접어도 그려 두고 폭만 0으로 줄인다. 폭이 부드럽게 바뀌어 본문(표 등)도 함께 천천히 늘고 준다.
