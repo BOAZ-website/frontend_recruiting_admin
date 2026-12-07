@@ -4,8 +4,14 @@ import type { ErrorInfo, ReactNode } from 'react';
 
 import App from './App.tsx';
 import { recordErrorReload } from './errorReload.ts';
+import { ProxyBanner } from './ProxyBanner.tsx';
+
+import { isProxyApiBaseUrl } from '@/shared/api/proxyPath';
 
 import './styles/index.css';
+
+// vite.config.ts의 define이 넣는 값. 개발 서버가 실제로 프록시를 켰는지 알려 준다.
+declare const __BOAZ_DEV_PROXY_ON__: boolean;
 
 interface Props {
   children?: ReactNode;
@@ -82,8 +88,28 @@ class GlobalErrorBoundary extends Component<Props, State> {
   }
 }
 
+// 개발 서버가 프록시를 켜고(DEV_PROXY_TARGET 있음) 화면이 그 주소를 부를 때만 띠를 띄운다.
+// 프록시가 꺼져 있으면 운영에 닿지 않으므로 띠 대신 개발 서버 터미널 경고로 알린다(vite.config.ts).
+// 빌드·preview에서는 __BOAZ_DEV_PROXY_ON__이 상수 false라 이 가지와 ProxyBanner가 빠진다.
+// import.meta.env.DEV는 보지 않는다. 셸에 NODE_ENV=production이 남아 있으면 개발 서버에서도 false가 되어
+// 프록시는 켜졌는데 띠만 안 보이게 되기 때문이다.
+const showProxyBanner =
+  __BOAZ_DEV_PROXY_ON__ &&
+  isProxyApiBaseUrl(import.meta.env.VITE_API_BASE_URL as string | undefined);
+
 createRoot(document.getElementById('root')!).render(
   <GlobalErrorBoundary>
-    <App />
+    {showProxyBanner ? (
+      <div className="flex h-full flex-col">
+        <ProxyBanner />
+        {/* contain:layout으로 App 안의 fixed 요소(☰·사이드바)가 띠 아래를 기준으로 놓인다.
+            로그인 화면의 min-h-screen은 띠 높이만큼 넘쳐 스크롤이 생기므로 이 안에서만 min-h-full로 바꾼다. */}
+        <div className="relative min-h-0 flex-1 [contain:layout] [&_.min-h-screen]:min-h-full">
+          <App />
+        </div>
+      </div>
+    ) : (
+      <App />
+    )}
   </GlobalErrorBoundary>,
 );
