@@ -1,6 +1,7 @@
 import { useId } from 'react';
 
 import { isAnswerEmpty } from '../model/applicantList';
+import { splitAnswerLinks } from '../model/answerLinks';
 import type { ApplicantAnswerDto, TableLayout } from '../model/types';
 
 interface ApplicantAnswerListProps {
@@ -130,7 +131,25 @@ export function ApplicantAnswerList({ answers }: ApplicantAnswerListProps) {
             )
           ) : (
             <>
-              <p className="review-answer">{String(answer.answer ?? '')}</p>
+              <p className="review-answer">
+                {answer.type === 'TEXT' && typeof answer.answer === 'string'
+                  ? splitAnswerLinks(answer.answer).map((part, index) =>
+                      part.href ? (
+                        <a
+                          key={index}
+                          className="review-answer-link"
+                          href={part.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {part.text}
+                        </a>
+                      ) : (
+                        part.text
+                      ),
+                    )
+                  : String(answer.answer ?? '')}
+              </p>
               {answerLengthText(answer) && (
                 <p className="review-answer-length">{answerLengthText(answer)}</p>
               )}
