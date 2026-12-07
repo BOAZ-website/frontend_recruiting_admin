@@ -104,24 +104,16 @@ export function ApplicantAnswerList({ answers }: ApplicantAnswerListProps) {
           tabIndex={0}
           aria-labelledby={`${baseId}-q${answer.question_id}`}
         >
-          {/* 답이 빈 문항은 제목을 남기고 옆에 '미작성'만 둔다. 답변 자리는 그리지 않아 빈 높이가 생기지 않는다(V-13). */}
-          <div
-            className={`review-question-title ${isAnswerEmpty(answer.answer) ? 'is-empty' : ''}`}
-          >
+          <div className="review-question-title">
             {answer.label && <span>{answer.label}</span>}
-            <h2 id={`${baseId}-q${answer.question_id}`}>
-              {answer.content}
-              {isAnswerEmpty(answer.answer) && (
-                <span className="review-answer-unwritten">미작성</span>
-              )}
-            </h2>
+            <h2 id={`${baseId}-q${answer.question_id}`}>{answer.content}</h2>
             {descriptionOf(answer) && (
               <p className="review-question-description">{descriptionOf(answer)}</p>
             )}
           </div>
-          {isAnswerEmpty(answer.answer) ? null : answer.type === 'TABLE' &&
-            answer.answer &&
-            typeof answer.answer === 'object' ? (
+          {isAnswerEmpty(answer.answer) ? (
+            <p className="review-answer review-answer-unwritten">미작성</p>
+          ) : answer.type === 'TABLE' && answer.answer && typeof answer.answer === 'object' ? (
             answer.table_layout ? (
               <AnswerGrid layout={answer.table_layout} answer={answer.answer} />
             ) : (

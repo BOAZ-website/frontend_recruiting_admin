@@ -85,7 +85,32 @@ describe('V-13 빈 답변 표시', () => {
     expect(screen.container.querySelectorAll('section')).toHaveLength(1);
   });
 
-  it('빈 문항은 제목을 남기고 옆에 미작성만 두며 답변 자리를 그리지 않는다', async () => {
+  it.each(['', ' \n ', null])(
+    '빈 서술형 답변 %j는 미작성으로 표시하고 전체 안내를 중복 표시하지 않는다',
+    async (answer) => {
+      screen = await render(<ApplicantAnswerList answers={[answerOf({ answer })]} />);
+      expect(screen.container.querySelector('h2')?.textContent).toBe('지원 동기');
+      expect(screen.container.querySelector('.review-answer-unwritten')?.textContent).toBe(
+        '미작성',
+      );
+      expect(screen.container.querySelector('.review-answers-empty')).toBeNull();
+    },
+  );
+
+  it('작성된 답변과 미작성 답변이 섞여 있어도 질문별 상태와 글자 수를 유지한다', async () => {
+    screen = await render(
+      <ApplicantAnswerList
+        answers={[answerOf({ limit_length: 500 }), answerOf({ question_id: 2, answer: '' })]}
+      />,
+    );
+    expect(screen.container.querySelectorAll('section')).toHaveLength(2);
+    expect(screen.container.querySelectorAll('.review-answer-unwritten')).toHaveLength(1);
+    expect(screen.container.textContent).toContain('관심이 있습니다.');
+    expect(screen.container.querySelector('.review-answer-length')?.textContent).toBe('9 / 500자');
+    expect(screen.container.querySelector('.review-answers-empty')).toBeNull();
+  });
+
+  it('빈 문항은 제목을 유지하고 답변 영역에 미작성 안내를 표시한다', async () => {
     screen = await render(
       <ApplicantAnswerList
         answers={[
@@ -98,11 +123,11 @@ describe('V-13 빈 답변 표시', () => {
     const sections = [...screen.container.querySelectorAll('section')];
     expect(sections.map((section) => section.querySelector('h2')?.textContent)).toEqual([
       '지원 동기',
-      '협업 경험미작성',
-      '경험 표미작성',
+      '협업 경험',
+      '경험 표',
     ]);
-    expect(sections[1].querySelector('.review-answer, table')).toBeNull();
-    expect(sections[2].querySelector('.review-answer, table')).toBeNull();
+    expect(sections[1].querySelector('.review-answer-unwritten')?.textContent).toBe('미작성');
+    expect(sections[2].querySelector('.review-answer-unwritten')?.textContent).toBe('미작성');
     expect(screen.container.textContent).not.toContain('-');
   });
 
