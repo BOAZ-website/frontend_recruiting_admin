@@ -20,6 +20,45 @@ const answerOf = (patch: Partial<ApplicantAnswerDto>): ApplicantAnswerDto => ({
 let screen: Rendered;
 afterEach(() => screen?.unmount());
 
+describe('#71 답변 외부 링크', () => {
+  it('답변 원문과 글자 수를 유지하고 안전한 새 탭 링크로 표시한다', async () => {
+    const answer = '참고 (https://example.com/a_(b)).\nhttps://example.org/?a=1&b=2#work';
+    screen = await render(
+      <ApplicantAnswerList answers={[answerOf({ answer, limit_length: 500 })]} />,
+    );
+    expect(screen.container.querySelector('.review-answer')?.textContent).toBe(answer);
+    expect(screen.container.querySelector('.review-answer-length')?.textContent).toBe(
+      `${answer.length} / 500자`,
+    );
+    const links = [...screen.container.querySelectorAll('a')];
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      'https://example.com/a_(b)',
+      'https://example.org/?a=1&b=2#work',
+    ]);
+    for (const link of links) {
+      expect(link.target).toBe('_blank');
+      expect(link.rel).toBe('noopener noreferrer');
+      expect(link.tabIndex).toBe(0);
+    }
+  });
+
+  it('HTML 입력은 텍스트로 유지하고 표 답변의 URL은 변환하지 않는다', async () => {
+    const answer = '<img src=x onerror=alert(1)> javascript:alert(1) ftp://example.com';
+    screen = await render(
+      <ApplicantAnswerList
+        answers={[
+          answerOf({ answer }),
+          answerOf({ question_id: 2, type: 'TABLE', answer: { 자료: 'https://example.com' } }),
+        ]}
+      />,
+    );
+    expect(screen.container.querySelector('.review-answer')?.textContent).toBe(answer);
+    expect(screen.container.querySelector('img')).toBeNull();
+    expect(screen.container.querySelector('a')).toBeNull();
+    expect(screen.container.querySelector('table')?.textContent).toContain('https://example.com');
+  });
+});
+
 describe('#55 보조 설명과 글자 수', () => {
   it('보조 설명을 질문 아래에 두고, TEXT 답변 아래에 공백·줄바꿈을 포함한 글자 수와 제한을 보인다', async () => {
     screen = await render(

@@ -442,6 +442,17 @@
 .review-meta dd {
   color: #303236;
 }
+.review-answer-link {
+  color: #1d4ed8;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.review-answer-link:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
 .review-question {
   --question-gap: 27px;
 }
