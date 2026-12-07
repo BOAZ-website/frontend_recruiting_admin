@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 
 import { ApiError } from '@/shared/api/client';
@@ -15,6 +15,8 @@ const RETRY_DELAY_MS = 3_000;
 const FORBIDDEN_RETRY_DELAY_MS = 1_000;
 // 이만큼 연속으로 실패하면 스피너로 계속 기다리게 두지 않고 실패 안내와 다시 시도 버튼을 보인다.
 const MAX_AUTO_RETRY_FAILURES = 3;
+/** 화면 틀(요약·필터·표 머리) 안에서 표 본문 자리에 두는 로딩 표시의 위아래 여백. 첫 화면 로그인 확인(App)도 같은 값을 쓴다(#79). */
+export const FRAME_LOADING_CLASS = 'flex flex-col items-center justify-center gap-3 py-20';
 
 interface ListLoadingProps {
   /** 마지막 읽기의 오류. 다시 시도해도 안 되는 403·404는 안내를 보이고 멈추며, 나머지는 잠시 뒤 저절로 다시 읽다가 연속 3번 실패하면 멈춘다. */
@@ -33,6 +35,11 @@ interface ListLoadingProps {
    * 없으면 403 안내와 다시 시도 버튼을 보인다.
    */
   onForbidden?: () => boolean;
+  /**
+   * 읽는 동안 그릴 화면 틀. 받은 로딩 표시를 표 본문 자리에 넣어 돌려준다. 있으면 빈 화면 가운데 대신 틀 안에 로딩을 보인다(#79).
+   * 오류 안내(403·404·연속 실패)는 틀 없이 지금처럼 가운데에 보인다.
+   */
+  frame?: (indicator: ReactNode) => ReactNode;
 }
 
 /** 다시 읽어도 결과가 같은 오류의 안내. 이 오류면 저절로 다시 읽지 않는다. */
@@ -114,6 +121,7 @@ export function ListLoading({
   failureMessage = '목록을 불러오지 못했습니다.',
   minHeightClassName = 'min-h-[50vh]',
   onForbidden,
+  frame,
 }: ListLoadingProps) {
   const hasError = error !== null && !isLoading;
   // 403을 맡길 곳이 있으면 안내·버튼·로딩·자동 재시도 없이 빈 채로 넘긴다. 403 뒤 다시 읽는 동안에도 로딩을 보이지 않는다.
@@ -200,13 +208,17 @@ export function ListLoading({
     );
   }
 
-  return (
+  const indicator = (
     <div
       role="status"
       tabIndex={-1}
       key={retryCount}
       ref={retryCount > 0 ? focusOnAttach : undefined}
-      className={`flex ${minHeightClassName} flex-col items-center justify-center gap-3`}
+      className={
+        frame
+          ? FRAME_LOADING_CLASS
+          : `flex ${minHeightClassName} flex-col items-center justify-center gap-3`
+      }
     >
       <LoaderCircle
         ref={syncSpin}
@@ -217,4 +229,5 @@ export function ListLoading({
       <p className="text-sm text-slate-500">{message}</p>
     </div>
   );
+  return frame ? frame(indicator) : indicator;
 }

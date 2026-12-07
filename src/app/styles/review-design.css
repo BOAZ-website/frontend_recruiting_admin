@@ -1549,3 +1549,18 @@
   line-height: 1.4;
   letter-spacing: 0;
 }
+
+/* 목록을 다 읽어 요약 숫자·표 행이 처음 나타날 때 0ms로 바뀌지 않고 200ms 동안 서서히 나타나게 한다(#79). 움직임 줄이기 설정이면 바로 보인다. */
+@keyframes review-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.review-fade-in {
+  animation: review-fade-in 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .review-fade-in {
+    animation: none;
+  }
+}

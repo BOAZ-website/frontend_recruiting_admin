@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { TRACK_IMAGE_BY_CODE } from '@/entities/user/model/trackImage';
 import { dateTimeTextOf } from '@/shared/lib/date';
@@ -103,33 +103,11 @@ export function ApplicantsOverview({
         (option) => option.value === 'ALL' || visibleTracks.includes(option.value),
       );
   const isFirstLoad = list.isLoading && !list.data;
-  // 요약 통계는 서버가 준 응답 전체(임시저장, 부문이 비어 있는 임시저장 포함)로 센다. 본인 부문 계정에게는 본인 부문 수다.
-  const summary = summarizeApplicants(allApplicants);
-  // 계정과 상관없이 열은 늘 같다(본인 부문 계정도 부문·상태 열을 본다).
-  const totalWeight = COLUMNS.reduce((sum, label) => sum + COLUMN_WEIGHTS[label], 0);
-  // 부원 등록 요약과 같은 모양. 부문 칸은 임시저장을 포함한 그 부문 지원자 전체를 센다.
-  // 본인 부문 계정은 첫 칸에 부문 캐릭터를 붙인 3칸만 보인다(C-01). 숫자는 같은 응답 전체로 센다.
-  const stats: [string, number, string?][] = ownSummaryTrack
-    ? [
-        ['지원자 수', summary.total, TRACK_IMAGE_BY_CODE[ownSummaryTrack]],
-        ['제출 완료', summary.submitted],
-        ['임시저장', summary.draft],
-      ]
-    : [
-        ['지원자 수', summary.total],
-        ['제출 완료', summary.submitted],
-        ['임시저장', summary.draft],
-        ...TRACK_ORDER.map((track): [string, number, string] => [
-          TRACK_LABELS[track],
-          allApplicants.filter((applicant) => applicant.track === track).length,
-          TRACK_IMAGE_BY_CODE[track],
-        ]),
-      ];
 
   const updateQuery = (patch: Partial<ApplicantListQuery>) =>
     setQuery((current) => ({ ...current, ...patch }));
 
-  // 처음 읽는 중이거나 읽지 못했으면 가운데 로딩 표시만 둔다(실패면 잠시 뒤 다시 읽는다).
+  // 처음 읽는 중이면 요약·필터·표 머리를 먼저 그리고 표 자리에 로딩을 둔다(#79). 실패면 잠시 뒤 다시 읽는다.
   if (list.error || isFirstLoad) {
     return (
       <ListLoading
@@ -137,23 +115,217 @@ export function ApplicantsOverview({
         isLoading={list.isLoading}
         onRetry={list.reload}
         onForbidden={onForbidden}
+        frame={(indicator) => (
+          <ApplicantsOverviewFrame ownSummaryTrack={ownSummaryTrack}>
+            {indicator}
+          </ApplicantsOverviewFrame>
+        )}
       />
     );
   }
 
+  return (
+    <ApplicantsOverviewFrame
+      ownSummaryTrack={ownSummaryTrack}
+      applicants={allApplicants}
+      toolbar={
+        <ApplicantsToolbar
+          query={query}
+          trackFilterOptions={trackFilterOptions}
+          onChange={updateQuery}
+        />
+      }
+      overlay={
+        detail && (
+          <ApplicantDetailModal
+            applicant={detail}
+            fetchAnswers={fetchAnswers}
+            onClose={() => setDetail(null)}
+            onMissing={list.reload}
+            // 평가할 수 있는 부문의 지원자에만 평가 버튼을 둔다.
+            onEvaluate={
+              detail.track !== null && visibleTracks.includes(detail.track) ? onEvaluate : undefined
+            }
+          />
+        )
+      }
+      tbody={
+        <tbody className="review-fade-in">
+          {rows.map((applicant) => (
+            <tr
+              key={applicant.id}
+              tabIndex={0}
+              aria-label={`${displayValue(applicant.name)} 지원서 상세`}
+              onClick={() => setDetail(applicant)}
+              onKeyDown={openRowOnKey(() => setDetail(applicant))}
+              onFocus={centerRowOnKeyboardFocus}
+              className="cursor-pointer"
+            >
+              <td className="px-4 font-semibold truncate" title={applicant.name ?? undefined}>
+                {displayValue(applicant.name)}
+              </td>
+              <td className="px-4">
+                <ValueText value={applicant.track ? TRACK_LABELS[applicant.track] : '-'} />
+              </td>
+              <td className="px-4">
+                <ValueText value={displayValue(applicant.university)} />
+              </td>
+              <td className="px-4">
+                <ValueText value={displayValue(applicant.major)} />
+              </td>
+              <td className="px-4 text-right">
+                <ValueText value={String(applicant.last_semester ?? '-')} />
+              </td>
+              <td className="px-4">
+                <ValueText value={displayValue(applicant.graduation_date)} />
+              </td>
+              <td className="px-4 whitespace-nowrap">
+                <ValueText
+                  value={applicant.submitted_at ? dateTimeTextOf(applicant.submitted_at) : '-'}
+                />
+              </td>
+              <td className="px-4">{APPLICATION_STATUS_LABELS[applicant.status]}</td>
+            </tr>
+          ))}
+        </tbody>
+      }
+    >
+      {rows.length === 0 && (
+        <div role="status" className="flex flex-col items-center gap-3 p-8 text-sm">
+          {applicants.length === 0 ? (
+            <p>등록된 지원자가 없습니다.</p>
+          ) : (
+            <p>조건에 맞는 지원자가 없습니다.</p>
+          )}
+        </div>
+      )}
+    </ApplicantsOverviewFrame>
+  );
+}
+
+/** 지원서를 읽는 동안 요약 숫자 자리에 두는 표시. 숫자보다 연하고(slate-300) 가늘게(extralight) 보인다. */
+const PENDING_COUNT = '–';
+
+/** 요약 칸. 지원서를 아직 읽지 않았으면(null) 숫자 자리에 PENDING_COUNT를 둔다. */
+function statsOf(
+  ownSummaryTrack: TrackType | null,
+  applicants: readonly ApplicantEvaluationDto[] | null,
+): [string, string, string?][] {
+  // 요약 통계는 서버가 준 응답 전체(임시저장, 부문이 비어 있는 임시저장 포함)로 센다. 본인 부문 계정에게는 본인 부문 수다.
+  const summary = applicants && summarizeApplicants(applicants);
+  const text = (count: number | undefined) => (count === undefined ? PENDING_COUNT : `${count}명`);
+  // 부원 등록 요약과 같은 모양. 부문 칸은 임시저장을 포함한 그 부문 지원자 전체를 센다.
+  // 본인 부문 계정은 첫 칸에 부문 캐릭터를 붙인 3칸만 보인다(C-01). 숫자는 같은 응답 전체로 센다.
+  return ownSummaryTrack
+    ? [
+        ['지원자 수', text(summary?.total), TRACK_IMAGE_BY_CODE[ownSummaryTrack]],
+        ['제출 완료', text(summary?.submitted)],
+        ['임시저장', text(summary?.draft)],
+      ]
+    : [
+        ['지원자 수', text(summary?.total)],
+        ['제출 완료', text(summary?.submitted)],
+        ['임시저장', text(summary?.draft)],
+        ...TRACK_ORDER.map((track): [string, string, string] => [
+          TRACK_LABELS[track],
+          text(applicants?.filter((applicant) => applicant.track === track).length),
+          TRACK_IMAGE_BY_CODE[track],
+        ]),
+      ];
+}
+
+interface ApplicantsToolbarProps {
+  query: ApplicantListQuery;
+  trackFilterOptions: readonly FilterDropdownOption<ApplicantListQuery['track']>[];
+  onChange: (patch: Partial<ApplicantListQuery>) => void;
+  /** 읽는 동안의 틀에서는 눌러도 아무 일이 없으니 키보드·화면 읽기에서 뺀다. */
+  inert?: boolean;
+}
+
+function ApplicantsToolbar({ query, trackFilterOptions, onChange, inert }: ApplicantsToolbarProps) {
+  return (
+    <div
+      inert={inert}
+      className="review-list-toolbar flex flex-wrap items-center justify-end gap-3 pb-3"
+    >
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <FilterDropdown
+          ariaLabel="제출 상태 필터"
+          title="전체"
+          value={query.status}
+          options={STATUS_FILTER_OPTIONS}
+          onChange={(status) => onChange({ status })}
+        />
+        <FilterDropdown
+          ariaLabel="부문 필터"
+          title="부문"
+          value={query.track}
+          options={trackFilterOptions}
+          onChange={(track) => onChange({ track })}
+        />
+        <FilterDropdown
+          ariaLabel="정렬"
+          title={APPLICANT_SORT_LABELS.SUBMITTED_DESC}
+          value={query.sort}
+          options={SORT_OPTIONS}
+          onChange={(sort) => onChange({ sort })}
+        />
+        <div className="review-search-group">
+          <SearchInput
+            ariaLabel="지원자 검색"
+            placeholder="이름, 이메일, 학교, 전공"
+            value={query.search}
+            onChange={(search) => onChange({ search })}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface ApplicantsOverviewFrameProps {
+  ownSummaryTrack: TrackType | null;
+  /** 요약을 셀 지원서. 없으면 아직 읽는 중이라 숫자 자리에 '–'를 둔다. */
+  applicants?: readonly ApplicantEvaluationDto[];
+  /** 필터·검색 줄. 없으면 기본값으로 그린 눌리지 않는 줄을 둔다. */
+  toolbar?: ReactNode;
+  /** 표 본문(tbody). 없으면 머리만 그린다. */
+  tbody?: ReactNode;
+  /** 표 아래, 같은 상자 안에 둘 내용(빈 목록 안내, 로딩 표시). */
+  children?: ReactNode;
+  /** 틀 맨 끝에 둘 상세 창. */
+  overlay?: ReactNode;
+}
+
+/**
+ * 전체 지원 현황의 틀(요약·필터·표 머리). 목록 화면과 읽는 동안의 화면(ListLoading·App 첫 화면)이 함께 써서
+ * 다 읽으면 같은 모양의 틀로 바뀌어 요약·필터·표 머리 위치가 그대로이고 표 자리만 채워진다(#79).
+ * 읽는 동안의 틀(숫자·표 본문 없음)은 화면 읽기 프로그램에서 빼고 로딩 표시만 읽게 한다.
+ */
+export function ApplicantsOverviewFrame({
+  ownSummaryTrack,
+  applicants,
+  toolbar,
+  tbody,
+  children,
+  overlay,
+}: ApplicantsOverviewFrameProps) {
+  // 계정과 상관없이 열은 늘 같다(본인 부문 계정도 부문·상태 열을 본다).
+  const totalWeight = COLUMNS.reduce((sum, label) => sum + COLUMN_WEIGHTS[label], 0);
   return (
     // 요약 칸 배치는 화면 폭이 아니라 이 영역의 폭(@container)을 따른다. 사이드바를 펴면 영역이 좁아지기 때문이다(R-06).
     <div className="@container space-y-4">
       {/* 좁으면 2열, 조금 넓으면 3열, 넓으면 기존처럼 6칸 한 줄이다. 숫자·라벨은 그대로다.
           본인 부문 3칸은 빈 자리가 남지 않게 좁은 폭에서도 3열이다. */}
       <section
+        aria-hidden={!applicants || undefined}
         aria-label="지원 현황 요약"
         className={`mb-12 grid gap-y-4 rounded-md border border-slate-200 bg-white px-8 py-7 @4xl:px-0 @4xl:grid-flow-col @4xl:grid-cols-none @4xl:auto-cols-[minmax(0,1fr)] @4xl:items-center ${
           ownSummaryTrack ? 'grid-cols-3' : 'grid-cols-2 @lg:grid-cols-3'
         }`}
       >
         <dl className="contents">
-          {stats.map(([label, count, image], index) => (
+          {statsOf(ownSummaryTrack, applicants ?? null).map(([label, count, image], index) => (
             <div
               key={label}
               className={`px-2 text-center ${index > 0 ? '@4xl:border-l @4xl:border-slate-200' : ''}`}
@@ -170,8 +342,16 @@ export function ApplicantsOverview({
                 )}
                 {label}
               </dt>
-              <dd className="mt-2 text-3xl leading-9 font-semibold text-slate-900">
-                {`${count}명`}
+              <dd
+                // 평가 화면은 글자색을 한 색으로 덮어쓰므로(review-design.css) '–'만 빼서 연한 색을 지킨다.
+                data-keep-color={count === PENDING_COUNT || undefined}
+                className={`mt-2 text-3xl leading-9 ${
+                  count === PENDING_COUNT
+                    ? 'font-extralight text-slate-300'
+                    : 'review-fade-in font-semibold text-slate-900'
+                }`}
+              >
+                {count}
               </dd>
             </div>
           ))}
@@ -179,42 +359,17 @@ export function ApplicantsOverview({
       </section>
 
       <section aria-label="지원자 목록">
-        <div className="review-list-toolbar flex flex-wrap items-center justify-end gap-3 pb-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <FilterDropdown
-              ariaLabel="제출 상태 필터"
-              title="전체"
-              value={query.status}
-              options={STATUS_FILTER_OPTIONS}
-              onChange={(status) => updateQuery({ status })}
-            />
-            <FilterDropdown
-              ariaLabel="부문 필터"
-              title="부문"
-              value={query.track}
-              options={trackFilterOptions}
-              onChange={(track) => updateQuery({ track })}
-            />
-            <FilterDropdown
-              ariaLabel="정렬"
-              title={APPLICANT_SORT_LABELS.SUBMITTED_DESC}
-              value={query.sort}
-              options={SORT_OPTIONS}
-              onChange={(sort) => updateQuery({ sort })}
-            />
-            <div className="review-search-group">
-              <SearchInput
-                ariaLabel="지원자 검색"
-                placeholder="이름, 이메일, 학교, 전공"
-                value={query.search}
-                onChange={(search) => updateQuery({ search })}
-              />
-            </div>
-          </div>
-        </div>
+        {toolbar ?? (
+          <ApplicantsToolbar
+            inert
+            query={DEFAULT_APPLICANT_QUERY}
+            trackFilterOptions={TRACK_FILTER_OPTIONS}
+            onChange={() => {}}
+          />
+        )}
 
         <div className="rounded-md border border-slate-200 bg-white">
-          <div className="review-table-scroll">
+          <div className="review-table-scroll" aria-hidden={!tbody || undefined}>
             <table className="review-list-table w-full min-w-[880px] table-fixed text-xs">
               <colgroup>
                 {COLUMNS.map((label) => (
@@ -233,73 +388,13 @@ export function ApplicantsOverview({
                   ))}
                 </tr>
               </thead>
-              <tbody>
-                {rows.map((applicant) => (
-                  <tr
-                    key={applicant.id}
-                    tabIndex={0}
-                    aria-label={`${displayValue(applicant.name)} 지원서 상세`}
-                    onClick={() => setDetail(applicant)}
-                    onKeyDown={openRowOnKey(() => setDetail(applicant))}
-                    onFocus={centerRowOnKeyboardFocus}
-                    className="cursor-pointer"
-                  >
-                    <td className="px-4 font-semibold truncate" title={applicant.name ?? undefined}>
-                      {displayValue(applicant.name)}
-                    </td>
-                    <td className="px-4">
-                      <ValueText value={applicant.track ? TRACK_LABELS[applicant.track] : '-'} />
-                    </td>
-                    <td className="px-4">
-                      <ValueText value={displayValue(applicant.university)} />
-                    </td>
-                    <td className="px-4">
-                      <ValueText value={displayValue(applicant.major)} />
-                    </td>
-                    <td className="px-4 text-right">
-                      <ValueText value={String(applicant.last_semester ?? '-')} />
-                    </td>
-                    <td className="px-4">
-                      <ValueText value={displayValue(applicant.graduation_date)} />
-                    </td>
-                    <td className="px-4 whitespace-nowrap">
-                      <ValueText
-                        value={
-                          applicant.submitted_at ? dateTimeTextOf(applicant.submitted_at) : '-'
-                        }
-                      />
-                    </td>
-                    <td className="px-4">{APPLICATION_STATUS_LABELS[applicant.status]}</td>
-                  </tr>
-                ))}
-              </tbody>
+              {tbody}
             </table>
           </div>
-
-          {rows.length === 0 && (
-            <div role="status" className="flex flex-col items-center gap-3 p-8 text-sm">
-              {applicants.length === 0 ? (
-                <p>등록된 지원자가 없습니다.</p>
-              ) : (
-                <p>조건에 맞는 지원자가 없습니다.</p>
-              )}
-            </div>
-          )}
+          {children}
         </div>
       </section>
-
-      {detail && (
-        <ApplicantDetailModal
-          applicant={detail}
-          fetchAnswers={fetchAnswers}
-          onClose={() => setDetail(null)}
-          onMissing={list.reload}
-          // 평가할 수 있는 부문의 지원자에만 평가 버튼을 둔다.
-          onEvaluate={
-            detail.track !== null && visibleTracks.includes(detail.track) ? onEvaluate : undefined
-          }
-        />
-      )}
+      {overlay}
     </div>
   );
 }

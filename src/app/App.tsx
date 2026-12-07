@@ -1,4 +1,10 @@
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { LoaderCircle, Menu, User } from 'lucide-react';
 
 import { INVALID_ACCOUNT_MESSAGE, logout, restoreSession } from '@/entities/auth/api/authApi';
@@ -20,7 +26,9 @@ import {
 import { TRACK_LABELS, type TrackType } from '@/pages/recruiting-evaluation/model/types';
 import { EvaluationManagePage } from '@/pages/recruiting-evaluation/ui/EvaluationManagePage';
 import { EvaluationHeading } from '@/pages/recruiting-evaluation/ui/EvaluationHeading';
-import { ListLoading } from '@/pages/recruiting-evaluation/ui/ListLoading';
+import { ApplicantsOverviewFrame } from '@/pages/recruiting-evaluation/ui/ApplicantsOverview';
+import { FRAME_LOADING_CLASS, ListLoading } from '@/pages/recruiting-evaluation/ui/ListLoading';
+import { MyEvaluationListFrame } from '@/pages/recruiting-evaluation/ui/MyEvaluationList';
 import { setSessionExpiredHandler } from '@/shared/api/client';
 import boazLogo from '@/shared/assets/boaz-logo.png';
 import { focusOnAttach } from '@/shared/lib/focusOnAttach';
@@ -59,6 +67,8 @@ const menuKeyOf = (item: Menu): string => (item.tab === 'my' ? item.track : 'app
 
 // 새로고침해도 보던 메뉴로 돌아오게 탭마다 기억한다. 값은 부문 이름 또는 'applicants'.
 const MENU_KEY = 'boaz_recruit_menu';
+// 로그인 확인 중에 전체 지원 현황 요약을 몇 칸(본인 부문 3칸·6칸)으로 그릴지. 값은 ownSummaryTrackOf의 부문, 없으면 6칸이다(#79).
+const SUMMARY_TRACK_KEY = 'boaz_recruit_summary_track';
 
 /** 계정 부문이 비었거나 모르는 값일 때 본문 안내(V-08). */
 const UNKNOWN_TRACK_MESSAGE =
@@ -76,6 +86,7 @@ const SCREEN_OWNER_KEY = 'boaz_recruit_screen_owner';
 // boaz_recruit_answers_scroll은 ApplicantReviewDetail의 답변 스크롤 위치다.
 const SCREEN_MEMORY_KEYS = [
   MENU_KEY,
+  SUMMARY_TRACK_KEY,
   'boaz_recruit_detail',
   'boaz_recruit_answers_scroll',
   SCREEN_OWNER_KEY,
@@ -120,6 +131,27 @@ function readMenu(): Menu {
     // 읽지 못하면 전체 지원 현황에서 시작한다.
   }
   return { tab: 'applicants' };
+}
+
+function readSummaryTrack(): TrackType | null {
+  try {
+    const saved = sessionStorage.getItem(SUMMARY_TRACK_KEY);
+    return TRACKS.find((item) => item === saved) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** 목록을 읽기 전 단계(로그인 확인·공고)의 로딩 표시를 다음 단계 목록과 같은 틀 안에 둔다(#79). */
+function listFrameOf(tab: Menu['tab'], ownSummaryTrack: TrackType | null) {
+  return (indicator: ReactNode) =>
+    tab === 'my' ? (
+      <MyEvaluationListFrame>{indicator}</MyEvaluationListFrame>
+    ) : (
+      <ApplicantsOverviewFrame ownSummaryTrack={ownSummaryTrack}>
+        {indicator}
+      </ApplicantsOverviewFrame>
+    );
 }
 
 /**
@@ -425,6 +457,17 @@ export default function App() {
     }
   }, [savedMenu]);
 
+  useEffect(() => {
+    if (!session) return;
+    try {
+      const track = ownSummaryTrackOf(session);
+      if (track) sessionStorage.setItem(SUMMARY_TRACK_KEY, track);
+      else sessionStorage.removeItem(SUMMARY_TRACK_KEY);
+    } catch {
+      // 저장하지 못하면 로그인 확인 중 요약은 6칸으로 그린다.
+    }
+  }, [session]);
+
   const handleLoginSuccess = (next: AuthSession) => {
     setRecruitments(null);
     setRecruitmentError(null);
@@ -488,22 +531,27 @@ export default function App() {
                 />
               </div>
               {/* 확인 창에서 다시 시도한 뒤에는 포커스가 body에 있으므로, 이 표시로 옮겨 화면 읽기 프로그램이 상태를 읽게 한다.
-                지원자 목록 로딩(ListLoading)과 같은 모양이다. 일시 장애 자동 재시도 동안에도 이 화면이 보인다. */}
-              <div
-                role="status"
-                tabIndex={-1}
-                key={restoreAttempt}
-                ref={restoreAttempt > 0 ? focusOnAttach : undefined}
-                className="flex min-h-[50vh] flex-col items-center justify-center gap-3"
-              >
-                <LoaderCircle
-                  ref={syncSpin}
-                  size={28}
-                  className="animate-spin text-slate-400"
-                  aria-hidden="true"
-                />
-                <p className="text-sm text-slate-500">불러오는 중입니다.</p>
-              </div>
+                지원자 목록 로딩(ListLoading)과 같은 모양·틀이다. 일시 장애 자동 재시도 동안에도 이 화면이 보인다. */}
+              {listFrameOf(
+                savedMenu.tab,
+                readSummaryTrack(),
+              )(
+                <div
+                  role="status"
+                  tabIndex={-1}
+                  key={restoreAttempt}
+                  ref={restoreAttempt > 0 ? focusOnAttach : undefined}
+                  className={FRAME_LOADING_CLASS}
+                >
+                  <LoaderCircle
+                    ref={syncSpin}
+                    size={28}
+                    className="animate-spin text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <p className="text-sm text-slate-500">불러오는 중입니다.</p>
+                </div>,
+              )}
             </div>
           </main>
         </div>
@@ -729,7 +777,12 @@ export default function App() {
                 mainTab={menu.tab}
                 track={menu.tab === 'my' ? menu.track : (tracks[0] ?? 'ANALYSIS')}
               />
-              <ListLoading error={null} isLoading onRetry={() => {}} />
+              <ListLoading
+                error={null}
+                isLoading
+                onRetry={() => {}}
+                frame={listFrameOf(menu.tab, ownSummaryTrack)}
+              />
             </div>
           ) : recruitmentId === null ? (
             <p className="text-sm text-slate-500">등록된 모집 공고가 없습니다.</p>
