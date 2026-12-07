@@ -61,7 +61,7 @@ npm run dev
 
 ### 로컬에서 운영 API로 확인하기
 
-운영 API는 `localhost`의 요청을 CORS로 막고, 로그인 유지 쿠키도 `SameSite=Strict`라 `localhost`에 붙지 않습니다. 그래서 개발 서버가 `/api-proxy`로 받은 요청을 운영 API로 넘기게 합니다(`vite.config.ts`의 `server.proxy`). `npm run dev`에서만 동작하고 빌드 결과물에는 들어가지 않습니다.
+운영 API는 `localhost`의 요청을 CORS로 막고, 로그인 유지 쿠키도 `SameSite=Strict`라 `localhost`에 붙지 않습니다. 그래서 개발 서버가 `/api-proxy`로 받은 요청을 운영 API로 넘기게 합니다(`vite.config.ts`의 `server.proxy`). `npm run dev`에서만 동작하고 빌드 결과물에는 들어가지 않습니다. `VITE_API_BASE_URL=/api-proxy`와 `DEV_PROXY_TARGET`으로 프록시가 켜진 개발 서버(`npm run dev`)에서는 화면 맨 위에 "운영 데이터에 연결됨" 띠가 보입니다(배포 화면과 `npm run preview`에는 없습니다). 띠가 안 보이면 `DEV_PROXY_TARGET`이 있는지, 값을 바꾼 뒤 개발 서버를 다시 시작했는지, 터미널에 경고가 있는지 확인합니다.
 
 위 "실행"에서 만든 `.env.local`은 그대로 두고, `.env.development.local`을 추가로 만듭니다. 개발 서버에서는 이 파일이 `.env.local`보다 우선합니다. `DEV_PROXY_TARGET`은 개발 서버를 시작할 때만 읽으므로, 이미 떠 있는 개발 서버는 다시 시작합니다.
 
@@ -85,9 +85,10 @@ DEV_PROXY_TARGET=https://api.bigdataboaz.com
 - `/api-proxy`를 쓰는 다른 개발 서버를 동시에 띄우지 않습니다. 쿠키는 포트로 나뉘지 않아, 로그인한 브라우저가 다른 포트의 `/api-proxy/...`로 요청하면 그 서버도 운영 재발급 쿠키를 받습니다.
 - 프록시는 운영 API의 CORS 검사를 건너뜁니다(요청의 `Origin`을 지웁니다). 그래서 다른 출처에서 온 요청은 막지만(브라우저가 보낸 요청 중 `Sec-Fetch-Site`가 `same-origin`이 아니면 404. 이 헤더가 없는 curl 같은 요청은 브라우저 쿠키가 없어 넘깁니다), 개발 서버를 켜 둔 동안 이 컴퓨터에서 운영 API로 가는 통로가 하나 열린다는 점을 알고 씁니다.
 - 프록시가 켜진 개발 서버는 `localhost`에서만 뜹니다. `npm run dev -- --host`처럼 같은 네트워크에 열면 다른 기기가 프록시로 운영 API에 닿으므로, 개발 서버가 오류를 내고 시작하지 않습니다.
-- `npm run build -- --mode development`처럼 development 모드로 빌드하지 않습니다. `.env.development.local`이 읽혀 `VITE_API_BASE_URL=/api-proxy`가 되면 배포 화면이 깨지므로, 이 값이 읽힌 빌드는 오류로 멈춥니다.
+- 실제로 쓰는 값은 `VITE_API_BASE_URL=/api-proxy` 하나입니다. `/api-proxy/v1` 같은 하위 경로는 요청이 운영 API의 `/v1/api/v1/...`로 가서 동작하지 않으며, 잘못 넣었을 때 잡아내려고 아래 빌드 차단·경고와 띠에서 같은 프록시 주소로 봅니다.
+- `npm run build -- --mode development`처럼 development 모드로 빌드하지 않습니다. `.env.development.local`이 읽혀 `VITE_API_BASE_URL=/api-proxy`(또는 그 하위 경로, `/api-proxy/v1` 등)가 되면 배포 화면이 깨지므로, 이 값이 읽힌 빌드는 오류로 멈춥니다.
 - Chrome에서 확인합니다. Safari는 `http://localhost`에서 `Secure` 쿠키를 저장하지 않아 새로고침 뒤 로그인이 풀릴 수 있습니다.
-- `VITE_API_BASE_URL=/api-proxy`인데 `DEV_PROXY_TARGET`이 없으면 프록시가 꺼져 `/api-proxy/...`에 화면 HTML이 돌아옵니다. 이때 개발 서버 터미널에 경고가 한 줄 나옵니다.
+- `VITE_API_BASE_URL=/api-proxy`(또는 그 하위 경로, `/api-proxy/v1` 등)인데 `DEV_PROXY_TARGET`이 없으면 프록시가 꺼져 `/api-proxy/...`에 화면 HTML이 돌아옵니다. 이때 개발 서버 터미널에 경고가 한 줄 나옵니다.
 
 ## 배포할 때 확인할 것
 
