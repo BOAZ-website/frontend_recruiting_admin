@@ -242,7 +242,7 @@ describe('로그인 상태 확인 일시 장애', () => {
     );
     expect(textWhenAlerted).toBe('');
     // 토큰을 비우기 전의 계정 id를 넘겨야 다른 탭에서 새로 로그인한 계정을 끊지 않는다(#64).
-    expect(logout).toHaveBeenCalledExactlyOnceWith({ previousAdminId: 7 });
+    expect(logout).toHaveBeenCalledExactlyOnceWith(7);
     expect(alert.mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(logout).mock.invocationCallOrder[0],
     );

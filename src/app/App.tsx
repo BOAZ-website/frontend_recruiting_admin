@@ -325,7 +325,7 @@ export default function App() {
     const frame = window.requestAnimationFrame(() => {
       timer = window.setTimeout(() => {
         window.alert(INVALID_ACCOUNT_ALERT);
-        void logout({ previousAdminId: invalidAccount.adminId })
+        void logout(invalidAccount.adminId)
           .catch(() => {})
           .finally(() => {
             forgetScreenMemory();

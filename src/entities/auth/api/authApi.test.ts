@@ -165,9 +165,12 @@ describe('계정 응답 검증', () => {
 
   it('세션 복원에서 잘못된 계정인데 토큰의 계정 id를 읽지 못하면 adminId는 null이다', async () => {
     vi.mocked(refreshAccessToken).mockResolvedValue('ok');
-    vi.mocked(api.get).mockResolvedValue({ ...account, role: 'HOST' });
-    // fetchSession은 계정 id를 읽어야 조회하므로 첫 호출만 7, 그 뒤는 읽지 못한다.
-    vi.mocked(adminIdOfToken).mockReturnValueOnce(7).mockReturnValue(null);
+    // 호출 순서가 아니라 토큰 값으로 정한다. 조회할 때의 토큰은 읽을 수 있고, 조회 뒤 토큰은 읽지 못하는 상태를 만든다.
+    vi.mocked(adminIdOfToken).mockImplementation((token) => (token === 'token' ? 7 : null));
+    vi.mocked(api.get).mockImplementation(async () => {
+      vi.mocked(getAccessToken).mockReturnValue('unreadable');
+      return { ...account, role: 'HOST' };
+    });
     await expect(restoreSession()).resolves.toEqual({ status: 'invalidAccount', adminId: null });
   });
 });
@@ -240,20 +243,20 @@ describe('토큰을 비운 뒤의 로그아웃(#64 계정 확인 실패 경로)'
       vi.mocked(getAccessToken).mockReturnValue('b-token');
       return 'ok';
     });
-    await expect(logout({ previousAdminId: 7 })).resolves.toBeUndefined();
+    await expect(logout(7)).resolves.toBeUndefined();
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(pending()).toBeNull();
   });
 
   it('로그아웃 요청이 실패하면 넘겨받은 계정 id로 표시를 남긴다', async () => {
     vi.mocked(api.post).mockRejectedValueOnce(new ApiError(503, 'HTTP_ERROR', ''));
-    await expect(logout({ previousAdminId: 7 })).rejects.toMatchObject({ status: 503 });
+    await expect(logout(7)).rejects.toMatchObject({ status: 503 });
     expect(pending()).toBe('7');
   });
 
   it('계정 id를 모르면(null) 지금처럼 표시를 unknown으로 남긴다', async () => {
     vi.mocked(api.post).mockRejectedValueOnce(new ApiError(503, 'HTTP_ERROR', ''));
-    await expect(logout({ previousAdminId: null })).rejects.toMatchObject({ status: 503 });
+    await expect(logout(null)).rejects.toMatchObject({ status: 503 });
     expect(pending()).toBe('unknown');
   });
 });

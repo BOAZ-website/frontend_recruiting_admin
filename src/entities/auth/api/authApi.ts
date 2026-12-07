@@ -197,8 +197,8 @@ export async function restoreSession(): Promise<RestoreResult> {
  * previousAdminId: 토큰을 이미 비운 뒤 부를 때 로그아웃하던 계정 id(restoreSession의 invalidAccount 결과).
  * 생략하거나 null이면 지금 토큰의 계정 id를 쓴다. 토큰도 없으면 계정을 모르는 것이라 재발급된 계정과 비교하지 않는다.
  */
-export async function logout(options?: { previousAdminId?: number | null }): Promise<void> {
-  const owner = options?.previousAdminId ?? currentAdminId();
+export async function logout(previousAdminId?: number | null): Promise<void> {
+  const owner = previousAdminId ?? currentAdminId();
   try {
     await postLogout(owner);
   } catch (error) {
