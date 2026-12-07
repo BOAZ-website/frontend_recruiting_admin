@@ -154,8 +154,9 @@ export default function App() {
   const [session, setSession] = useState<AuthSession | null | undefined>(undefined);
   // 새로고침 뒤 로그인 상태를 확인하지 못했는지(연결 끊김·서버 오류). 브라우저 확인 창으로 다시 시도할지 묻는다.
   const [isRestoreFailed, setIsRestoreFailed] = useState(false);
-  // 되살린 계정 정보가 이 화면이 아는 모양이 아닌지(모르는 역할 등). 안내 화면을 보인다.
-  const [isAccountInvalid, setIsAccountInvalid] = useState(false);
+  // 되살린 계정 정보가 이 화면이 아는 모양이 아니면(모르는 역할 등) 안내 화면을 보인다. null이면 정상이다.
+  // adminId는 토큰을 비우기 전에 읽은 계정 id다(모르면 null). 로그아웃이 다른 탭에서 새로 로그인한 계정을 끊지 않게 넘긴다(#64).
+  const [invalidAccount, setInvalidAccount] = useState<{ adminId: number | null } | null>(null);
   // 확인 창에서 다시 시도를 고를 때마다 올려 로그인 상태 확인을 다시 한다.
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [recruitments, setRecruitments] = useState<RecruitmentDto[] | null>(null);
@@ -298,7 +299,7 @@ export default function App() {
           return;
         }
         if (restored.status === 'invalidAccount') {
-          setIsAccountInvalid(true);
+          setInvalidAccount({ adminId: restored.adminId });
           return;
         }
         if (restored.status === 'ok' && !claimScreenMemory(restored.session.adminId)) {
@@ -319,17 +320,17 @@ export default function App() {
   // 창은 화면을 멈추므로 다음 그리기 뒤로 미룬다(아래 로그인 확인 실패 창과 같다).
   // 서버의 로그인(쿠키)을 끝내야 새로고침 때 같은 안내로 돌아오지 않는다. 로그아웃이 실패해도 로그인 화면은 보인다.
   useEffect(() => {
-    if (!isAccountInvalid) return;
+    if (!invalidAccount) return;
     let timer: number | undefined;
     const frame = window.requestAnimationFrame(() => {
       timer = window.setTimeout(() => {
         window.alert(INVALID_ACCOUNT_ALERT);
-        void logout()
+        void logout(invalidAccount.adminId)
           .catch(() => {})
           .finally(() => {
             forgetScreenMemory();
             forgetRecoveredDrafts();
-            setIsAccountInvalid(false);
+            setInvalidAccount(null);
             setSession(null);
           });
       }, 0);
@@ -338,7 +339,7 @@ export default function App() {
       window.cancelAnimationFrame(frame);
       window.clearTimeout(timer);
     };
-  }, [isAccountInvalid]);
+  }, [invalidAccount]);
 
   // 창은 화면을 멈추므로, 바로 띄우면 직전의 로딩 표시가 창 뒤에 남는다. 다음 그리기 뒤로 미뤄 빈 화면이 그려진 다음에 띄운다.
   // 연결이 끊겼을 수 있어 취소해도 서버 로그아웃은 부르지 않는다. 크롬이 창을 막으면 confirm이 바로 false라 로그인 화면으로 간다.
@@ -459,7 +460,7 @@ export default function App() {
     if (confirmLeave(go)) go();
   };
 
-  if (isAccountInvalid) {
+  if (invalidAccount) {
     // 브라우저 알림창이 뜨는 동안은 빈 화면이다(위 effect).
     return <main className="h-full" />;
   }

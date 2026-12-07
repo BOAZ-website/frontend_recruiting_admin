@@ -2,7 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/shared/api/apiError';
-import { adminIdOfToken, api, refreshAccessToken, setAccessToken } from '@/shared/api/client';
+import {
+  adminIdOfToken,
+  api,
+  getAccessToken,
+  refreshAccessToken,
+  setAccessToken,
+} from '@/shared/api/client';
 
 import { login, logout, restoreSession, sessionOf } from './authApi';
 
@@ -11,7 +17,7 @@ vi.mock('@/shared/api/client', async () => {
   return {
     ApiError: Error,
     adminIdOfToken: vi.fn(() => 7),
-    getAccessToken: () => 'token',
+    getAccessToken: vi.fn(() => 'token'),
     setAccessToken: vi.fn(),
     refreshAccessToken: vi.fn(),
     api: { get: vi.fn(), post: vi.fn() },
@@ -33,6 +39,7 @@ beforeEach(() => {
   vi.mocked(api.post).mockReset();
   vi.mocked(setAccessToken).mockClear();
   vi.mocked(adminIdOfToken).mockReturnValue(7);
+  vi.mocked(getAccessToken).mockReturnValue('token');
   localStorage.clear();
 });
 
@@ -151,7 +158,20 @@ describe('계정 응답 검증', () => {
   it('세션 복원에서 잘못된 계정이면 안내 화면용 결과를 돌려준다', async () => {
     vi.mocked(refreshAccessToken).mockResolvedValue('ok');
     vi.mocked(api.get).mockResolvedValue({ ...account, role: 'HOST' });
-    await expect(restoreSession()).resolves.toEqual({ status: 'invalidAccount' });
+    await expect(restoreSession()).resolves.toEqual({ status: 'invalidAccount', adminId: 7 });
+    // 토큰을 비우기 전에 읽은 계정 id를 돌려줘야 뒤이은 로그아웃이 다른 탭 계정과 구분할 수 있다(#64).
+    expect(setAccessToken).toHaveBeenLastCalledWith(null);
+  });
+
+  it('세션 복원에서 잘못된 계정인데 토큰의 계정 id를 읽지 못하면 adminId는 null이다', async () => {
+    vi.mocked(refreshAccessToken).mockResolvedValue('ok');
+    // 호출 순서가 아니라 토큰 값으로 정한다. 조회할 때의 토큰은 읽을 수 있고, 조회 뒤 토큰은 읽지 못하는 상태를 만든다.
+    vi.mocked(adminIdOfToken).mockImplementation((token) => (token === 'token' ? 7 : null));
+    vi.mocked(api.get).mockImplementation(async () => {
+      vi.mocked(getAccessToken).mockReturnValue('unreadable');
+      return { ...account, role: 'HOST' };
+    });
+    await expect(restoreSession()).resolves.toEqual({ status: 'invalidAccount', adminId: null });
   });
 });
 
@@ -205,6 +225,39 @@ describe('로그아웃 401(Access Token 만료) 처리', () => {
     await expect(logout()).rejects.toMatchObject({ status: 503 });
     expect(setAccessToken).not.toHaveBeenCalled();
     expect(pending()).toBe('7');
+  });
+});
+
+describe('토큰을 비운 뒤의 로그아웃(#64 계정 확인 실패 경로)', () => {
+  const pending = () => localStorage.getItem('boaz_recruit_logout_pending');
+
+  beforeEach(() => {
+    // restoreSession이 잘못된 계정이라 토큰을 이미 비운 상태.
+    vi.mocked(getAccessToken).mockReturnValue(null);
+    vi.mocked(adminIdOfToken).mockImplementation((token) => (token === 'b-token' ? 9 : 7));
+  });
+
+  it('401 뒤 재발급된 토큰이 다른 탭에서 로그인한 계정이면 그 계정을 끊지 않는다', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError(401, 'UNAUTHORIZED', ''));
+    vi.mocked(refreshAccessToken).mockImplementation(async () => {
+      vi.mocked(getAccessToken).mockReturnValue('b-token');
+      return 'ok';
+    });
+    await expect(logout(7)).resolves.toBeUndefined();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(pending()).toBeNull();
+  });
+
+  it('로그아웃 요청이 실패하면 넘겨받은 계정 id로 표시를 남긴다', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError(503, 'HTTP_ERROR', ''));
+    await expect(logout(7)).rejects.toMatchObject({ status: 503 });
+    expect(pending()).toBe('7');
+  });
+
+  it('계정 id를 모르면(null) 지금처럼 표시를 unknown으로 남긴다', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError(503, 'HTTP_ERROR', ''));
+    await expect(logout(null)).rejects.toMatchObject({ status: 503 });
+    expect(pending()).toBe('unknown');
   });
 });
 
