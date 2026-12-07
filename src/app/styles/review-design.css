@@ -461,13 +461,35 @@
   line-height: 1.65;
   font-weight: 600;
 }
-/* 답이 빈 문항(V-13) 제목 옆의 작은 회색 표시. 글자 #6b6e75는 #f5f6f8 바탕에서 대비 4.72:1, 흰 바탕에서 5.11:1이다(기존 #73757b는 4.26:1이라 미달). */
-.review-answer-unwritten {
-  margin-left: 8px;
+/* 빈 답변과 서술형 답변 없음 안내는 같은 회색 상자로 표시함. */
+.review-answer-unwritten,
+.review-answers-empty {
+  display: flex;
+  min-height: 88px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  border-radius: 8px;
+  background: #f5f6f8;
   color: #6b6e75;
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
+  text-align: center;
+}
+.review-answers-empty {
+  margin-top: 24px;
+}
+/* 표 뒤 답변 없음 안내도 문항 사이와 같은 구분선·여백으로 나눔. */
+.evaluation-page .review-question + .review-answers-empty {
+  position: relative;
+  margin-top: 36px;
+}
+.evaluation-page .review-question + .review-answers-empty::before {
+  position: absolute;
+  top: -24px;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: #e6e6e9;
+  content: '';
 }
 /* 질문 아래 보조 설명(지원자가 본 작성 안내). 본문보다 작고 흐리되 읽을 수 있는 대비(약 5:1)를 둔다. */
 .review-question-description {
@@ -895,14 +917,6 @@
   color: #303236;
   overflow-wrap: anywhere;
 }
-.evaluation-detail .review-answers-empty {
-  margin-top: 12px;
-  padding: 32px 16px;
-  border-radius: 6px;
-  background: #f5f6f8;
-  text-align: center;
-  color: #73757b;
-}
 @media (max-width: 720px) {
   .evaluation-detail .review-meta {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1178,10 +1192,31 @@
 .evaluation-scale.applicant-review .review-question-title {
   margin-bottom: calc(0.8125 * var(--u));
 }
-/* 답이 빈 문항(V-13)은 답변 자리가 없으니 제목 아래 간격도 두지 않는다. 평가 화면 규칙보다 뒤에 두어 함께 덮는다. */
-.review-question-title.is-empty,
-.evaluation-scale.applicant-review .review-question-title.is-empty {
-  margin-bottom: 0;
+/* 제목과 답변은 16px, 문항 사이 선은 위아래 24px로 구분함.
+   문항의 기존 포커스 안쪽 여백 12px를 포함하여 간격을 계산함. */
+.evaluation-page .review-question {
+  position: relative;
+}
+.evaluation-page .review-question + .review-question {
+  margin-top: 0;
+  padding-top: 36px;
+}
+.evaluation-page .review-question + .review-question::before {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  left: 12px;
+  height: 1px;
+  background: #e6e6e9;
+  content: '';
+}
+.review-question-title,
+.evaluation-scale.applicant-review .review-question-title {
+  margin-bottom: 16px;
+}
+.evaluation-detail .review-answer:is(.review-answer-unwritten, .review-answers-empty),
+.evaluation-scale .review-answer:is(.review-answer-unwritten, .review-answers-empty) {
+  color: #6b6e75;
 }
 .evaluation-scale.applicant-review .review-question-title > span {
   margin-bottom: calc(0.5 * var(--u));
