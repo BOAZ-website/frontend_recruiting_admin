@@ -85,7 +85,7 @@ describe('운영진 평가 현황 본인 행 편집', () => {
     await click(await waitFor(() => getBySelector(document, 'button[aria-label="내 평가 수정"]')));
     const rowMemo = getBySelector<HTMLTextAreaElement>(
       document,
-      'textarea[aria-label="내 평가 메모"]',
+      'textarea[aria-label="내 평가 의견"]',
     );
     expect(rowMemo.value).toBe('미저장 메모');
     await typeInto(rowMemo, '행에서 고친 메모');
@@ -107,7 +107,7 @@ describe('운영진 평가 현황 본인 행 편집', () => {
     await click(await waitFor(() => getBySelector(document, 'button[aria-label="내 평가 수정"]')));
     const rowMemo = getBySelector<HTMLTextAreaElement>(
       document,
-      'textarea[aria-label="내 평가 메모"]',
+      'textarea[aria-label="내 평가 의견"]',
     );
     await typeInto(rowMemo, '행수정-저장본');
     vi.spyOn(window, 'confirm').mockReturnValue(true);
@@ -127,7 +127,7 @@ describe('운영진 평가 현황 본인 행 편집', () => {
 
     release();
     await waitFor(() =>
-      expect(document.querySelector('textarea[aria-label="내 평가 메모"]')).toBeNull(),
+      expect(document.querySelector('textarea[aria-label="내 평가 의견"]')).toBeNull(),
     );
     expect(fake.saved[0].input.memo).toBe('행수정-저장본');
     await click(tab('개인 평가'));

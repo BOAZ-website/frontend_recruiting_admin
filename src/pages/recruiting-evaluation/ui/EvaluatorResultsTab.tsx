@@ -67,7 +67,7 @@ const COLUMNS: { label: string; width?: string }[] = [
   { label: '평가자', width: '96px' },
   { label: '평가', width: '112px' },
   { label: '점수', width: '120px' },
-  { label: '메모' },
+  { label: '평가 의견' },
   { label: '면접 추천 질문' },
 ];
 // 수정·확인 글자 버튼 하나만 들어가는 칸. 남는 폭은 메모·면접 추천 질문이 나눠 쓴다.
@@ -286,7 +286,7 @@ export function EvaluatorResultsTab({
                         <td className="review-status-text px-4">
                           {isRowEditing ? (
                             <textarea
-                              aria-label="내 평가 메모"
+                              aria-label="내 평가 의견"
                               disabled={editing.saving}
                               value={draft.memo}
                               onChange={(e) => editing.onChange({ memo: e.target.value })}
