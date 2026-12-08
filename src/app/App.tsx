@@ -143,12 +143,12 @@ function readSummaryTrack(): TrackType | null {
 }
 
 /** 목록을 읽기 전 단계(로그인 확인·공고)의 로딩 표시를 다음 단계 목록과 같은 틀 안에 둔다(#79). */
-function listFrameOf(tab: Menu['tab'], ownSummaryTrack: TrackType | null) {
+function listFrameOf(tab: Menu['tab'], ownSummaryTrack: TrackType | null, isTrackHidden = false) {
   return (indicator: ReactNode) =>
     tab === 'my' ? (
       <MyEvaluationListFrame>{indicator}</MyEvaluationListFrame>
     ) : (
-      <ApplicantsOverviewFrame ownSummaryTrack={ownSummaryTrack}>
+      <ApplicantsOverviewFrame ownSummaryTrack={ownSummaryTrack} isTrackHidden={isTrackHidden}>
         {indicator}
       </ApplicantsOverviewFrame>
     );
@@ -515,12 +515,15 @@ export default function App() {
   if (session === undefined) {
     return (
       // 로그인을 확인한 뒤의 화면(사이드바·머리·본문 여백·제목 줄)과 같은 자리에 로딩 표시를 두어, 다음 단계로 넘어가도
-      // 로딩 표시가 옆이나 아래로 밀리지 않고 하나로 이어져 보이게 한다(#66). 사이드바·머리·제목 줄은 자리만 비워 둔다.
+      // 로딩 표시가 옆이나 아래로 밀리지 않고 하나로 이어져 보이게 한다(#66). 사이드바·머리는 같은 바탕·테두리로 내용 없이 그리고,
+      // 제목 줄은 자리만 비워 둔다.
       <div className="flex h-full bg-[#f8fafc]">
-        {isSidebarOpen && <div className="w-60 shrink-0" />}
+        {isSidebarOpen && (
+          <div className="w-60 shrink-0 border-r border-slate-200/40 bg-white shadow-[0_0_15px_rgba(0,0,0,0.02)]" />
+        )}
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="h-14 shrink-0" />
-          <main className="flex-1 overflow-y-auto px-8 py-7">
+          <div className="h-14 shrink-0 border-b border-slate-200/80 bg-white" />
+          <main className="flex-1 overflow-y-auto px-8 py-7 [scrollbar-gutter:stable]">
             <div className="evaluation-page evaluation-scale space-y-6">
               {/* 로그인 전이라 계정의 부문을 몰라, 기억해 둔 메뉴와 'ANALYSIS'로 자리만 잡는다. 보이지 않게 그리며, 제목 줄 높이는
                 값과 무관하게 같아 로그인 뒤 실제 제목과 달라도 화면이 움직이지 않는다. */}
@@ -532,9 +535,11 @@ export default function App() {
               </div>
               {/* 확인 창에서 다시 시도한 뒤에는 포커스가 body에 있으므로, 이 표시로 옮겨 화면 읽기 프로그램이 상태를 읽게 한다.
                 지원자 목록 로딩(ListLoading)과 같은 모양·틀이다. 일시 장애 자동 재시도 동안에도 이 화면이 보인다. */}
+              {/* 로그인 전에는 이 계정의 부문을 모르므로, 기억해 둔 칸 수만 쓰고 부문 캐릭터는 그리지 않는다. */}
               {listFrameOf(
                 savedMenu.tab,
                 readSummaryTrack(),
+                true,
               )(
                 <div
                   role="status"
@@ -755,7 +760,7 @@ export default function App() {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <main className="flex-1 overflow-y-auto px-8 py-7">
+        <main className="flex-1 overflow-y-auto px-8 py-7 [scrollbar-gutter:stable]">
           {!hasEvaluationAccess(session) ? (
             // 서류 평가 권한이 없는 계정(MASTER)은 403이 날 요청을 보내지 않고 목록 403과 같은 문구만 보인다.
             <p role="alert" className="text-sm text-slate-700">

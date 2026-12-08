@@ -116,7 +116,17 @@ export function ApplicantsOverview({
         onRetry={list.reload}
         onForbidden={onForbidden}
         frame={(indicator) => (
-          <ApplicantsOverviewFrame ownSummaryTrack={ownSummaryTrack}>
+          <ApplicantsOverviewFrame
+            ownSummaryTrack={ownSummaryTrack}
+            toolbar={
+              <ApplicantsToolbar
+                inert
+                query={query}
+                trackFilterOptions={trackFilterOptions}
+                onChange={updateQuery}
+              />
+            }
+          >
             {indicator}
           </ApplicantsOverviewFrame>
         )}
@@ -285,6 +295,8 @@ function ApplicantsToolbar({ query, trackFilterOptions, onChange, inert }: Appli
 
 interface ApplicantsOverviewFrameProps {
   ownSummaryTrack: TrackType | null;
+  /** 로그인 확인 중처럼 계정을 아직 모를 때, 본인 부문 캐릭터 자리를 비워 둔다. */
+  isTrackHidden?: boolean;
   /** 요약을 셀 지원서. 없으면 아직 읽는 중이라 숫자 자리에 '–'를 둔다. */
   applicants?: readonly ApplicantEvaluationDto[];
   /** 필터·검색 줄. 없으면 기본값으로 그린 눌리지 않는 줄을 둔다. */
@@ -304,6 +316,7 @@ interface ApplicantsOverviewFrameProps {
  */
 export function ApplicantsOverviewFrame({
   ownSummaryTrack,
+  isTrackHidden,
   applicants,
   toolbar,
   tbody,
@@ -331,15 +344,19 @@ export function ApplicantsOverviewFrame({
               className={`px-2 text-center ${index > 0 ? '@4xl:border-l @4xl:border-slate-200' : ''}`}
             >
               <dt className="flex items-center justify-center gap-1.5 text-sm leading-5 text-slate-500">
-                {image && (
-                  <img
-                    src={image}
-                    alt=""
-                    width={20}
-                    height={20}
-                    className="size-5 object-contain"
-                  />
-                )}
+                {/* 계정을 모를 때는 본인 부문 캐릭터(3칸 요약의 첫 칸에만 있음) 대신 같은 크기의 빈 자리를 둔다. */}
+                {image &&
+                  (isTrackHidden && ownSummaryTrack ? (
+                    <span aria-hidden="true" className="size-5" />
+                  ) : (
+                    <img
+                      src={image}
+                      alt=""
+                      width={20}
+                      height={20}
+                      className="size-5 object-contain"
+                    />
+                  ))}
                 {label}
               </dt>
               <dd
@@ -368,7 +385,7 @@ export function ApplicantsOverviewFrame({
           />
         )}
 
-        <div className="rounded-md border border-slate-200 bg-white">
+        <div className="flex min-h-64 flex-col rounded-md border border-slate-200 bg-white">
           <div className="review-table-scroll" aria-hidden={!tbody || undefined}>
             <table className="review-list-table w-full min-w-[880px] table-fixed text-xs">
               <colgroup>

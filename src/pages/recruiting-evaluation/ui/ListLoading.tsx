@@ -15,8 +15,8 @@ const RETRY_DELAY_MS = 3_000;
 const FORBIDDEN_RETRY_DELAY_MS = 1_000;
 // 이만큼 연속으로 실패하면 스피너로 계속 기다리게 두지 않고 실패 안내와 다시 시도 버튼을 보인다.
 const MAX_AUTO_RETRY_FAILURES = 3;
-/** 화면 틀(요약·필터·표 머리) 안에서 표 본문 자리에 두는 로딩 표시의 위아래 여백. 첫 화면 로그인 확인(App)도 같은 값을 쓴다(#79). */
-export const FRAME_LOADING_CLASS = 'flex flex-col items-center justify-center gap-3 py-20';
+/** 화면 틀(요약·필터·표 머리) 안에서 표 본문 자리를 채우는 로딩 표시. 표 상자의 최소 높이(min-h-64) 안 가운데에 둔다. 첫 화면 로그인 확인(App)도 같은 값을 쓴다(#79). */
+export const FRAME_LOADING_CLASS = 'flex flex-1 flex-col items-center justify-center gap-3';
 
 interface ListLoadingProps {
   /** 마지막 읽기의 오류. 다시 시도해도 안 되는 403·404는 안내를 보이고 멈추며, 나머지는 잠시 뒤 저절로 다시 읽다가 연속 3번 실패하면 멈춘다. */

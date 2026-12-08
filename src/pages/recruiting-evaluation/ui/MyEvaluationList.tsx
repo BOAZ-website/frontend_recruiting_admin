@@ -382,7 +382,7 @@ export function MyEvaluationListFrame({
       {notice}
       {toolbar ?? <MyEvaluationToolbar inert query={query} total={null} onChange={() => {}} />}
 
-      <div className="rounded-md border border-slate-200 bg-white">
+      <div className="flex min-h-64 flex-col rounded-md border border-slate-200 bg-white">
         <div className="review-table-scroll" aria-hidden={!tbody || undefined}>
           <table className="review-list-table review-eval-table w-full table-fixed text-xs">
             <colgroup>

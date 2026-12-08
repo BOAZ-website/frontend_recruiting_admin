@@ -431,6 +431,8 @@ describe('첫 화면 로딩 표시(#66)', () => {
     vi.mocked(restoreSession).mockReturnValueOnce(new Promise(() => {}));
     screen = await render(<App />);
     expect(summaryCells()).toBe(3);
+    // 계정을 아직 모르므로 이전 계정의 부문 캐릭터는 그리지 않는다.
+    expect(document.querySelector('section[aria-label="지원 현황 요약"] img')).toBeNull();
     screen.unmount();
 
     sessionStorage.setItem('boaz_recruit_summary_track', 'bogus');
