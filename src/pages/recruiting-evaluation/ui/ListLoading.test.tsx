@@ -218,3 +218,33 @@ describe('기존 목록 재조회 제한', () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('화면 틀 안 로딩(#79)', () => {
+  const framed = (error: Error | null, onRetry: () => void, isLoading = false) => (
+    <ListLoading
+      error={error}
+      isLoading={isLoading}
+      onRetry={onRetry}
+      frame={(indicator) => <section data-frame>{indicator}</section>}
+    />
+  );
+
+  it('읽는 동안은 로딩 표시를 틀 안에 두고 화면 절반 높이를 쓰지 않는다', async () => {
+    screen = await render(framed(null, vi.fn(), true));
+    const status = document.querySelector<HTMLElement>('[data-frame] > [role="status"]');
+    expect(status).not.toBeNull();
+    expect(status?.className).not.toContain('min-h-[50vh]');
+  });
+
+  it('403 안내는 틀 없이 보이고, 다시 시도 뒤 로딩 표시는 틀 안에서 포커스를 받는다', async () => {
+    const onRetry = vi.fn();
+    const forbidden = () => new ApiError(403, 'FORBIDDEN', '');
+    screen = await render(framed(forbidden(), onRetry));
+    expect(document.querySelector('[data-frame]')).toBeNull();
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+
+    await click(getByText(document, 'button', '다시 시도'));
+    await screen.rerender(framed(forbidden(), onRetry, true));
+    expect(document.activeElement).toBe(document.querySelector('[data-frame] > [role="status"]'));
+  });
+});

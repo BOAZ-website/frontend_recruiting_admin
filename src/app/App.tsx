@@ -1,4 +1,10 @@
-import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { LoaderCircle, Menu, User } from 'lucide-react';
 
 import { INVALID_ACCOUNT_MESSAGE, logout, restoreSession } from '@/entities/auth/api/authApi';
@@ -20,7 +26,9 @@ import {
 import { TRACK_LABELS, type TrackType } from '@/pages/recruiting-evaluation/model/types';
 import { EvaluationManagePage } from '@/pages/recruiting-evaluation/ui/EvaluationManagePage';
 import { EvaluationHeading } from '@/pages/recruiting-evaluation/ui/EvaluationHeading';
-import { ListLoading } from '@/pages/recruiting-evaluation/ui/ListLoading';
+import { ApplicantsOverviewFrame } from '@/pages/recruiting-evaluation/ui/ApplicantsOverview';
+import { FRAME_LOADING_CLASS, ListLoading } from '@/pages/recruiting-evaluation/ui/ListLoading';
+import { MyEvaluationListFrame } from '@/pages/recruiting-evaluation/ui/MyEvaluationList';
 import { setSessionExpiredHandler } from '@/shared/api/client';
 import boazLogo from '@/shared/assets/boaz-logo.png';
 import { focusOnAttach } from '@/shared/lib/focusOnAttach';
@@ -59,6 +67,8 @@ const menuKeyOf = (item: Menu): string => (item.tab === 'my' ? item.track : 'app
 
 // 새로고침해도 보던 메뉴로 돌아오게 탭마다 기억한다. 값은 부문 이름 또는 'applicants'.
 const MENU_KEY = 'boaz_recruit_menu';
+// 로그인 확인 중에 전체 지원 현황 요약을 몇 칸(본인 부문 3칸·6칸)으로 그릴지. 값은 ownSummaryTrackOf의 부문, 없으면 6칸이다(#79).
+const SUMMARY_TRACK_KEY = 'boaz_recruit_summary_track';
 
 /** 계정 부문이 비었거나 모르는 값일 때 본문 안내(V-08). */
 const UNKNOWN_TRACK_MESSAGE =
@@ -76,6 +86,7 @@ const SCREEN_OWNER_KEY = 'boaz_recruit_screen_owner';
 // boaz_recruit_answers_scroll은 ApplicantReviewDetail의 답변 스크롤 위치다.
 const SCREEN_MEMORY_KEYS = [
   MENU_KEY,
+  SUMMARY_TRACK_KEY,
   'boaz_recruit_detail',
   'boaz_recruit_answers_scroll',
   SCREEN_OWNER_KEY,
@@ -120,6 +131,27 @@ function readMenu(): Menu {
     // 읽지 못하면 전체 지원 현황에서 시작한다.
   }
   return { tab: 'applicants' };
+}
+
+function readSummaryTrack(): TrackType | null {
+  try {
+    const saved = sessionStorage.getItem(SUMMARY_TRACK_KEY);
+    return TRACKS.find((item) => item === saved) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** 목록을 읽기 전 단계(로그인 확인·공고)의 로딩 표시를 다음 단계 목록과 같은 틀 안에 둔다(#79). */
+function listFrameOf(tab: Menu['tab'], ownSummaryTrack: TrackType | null, isTrackHidden = false) {
+  return (indicator: ReactNode) =>
+    tab === 'my' ? (
+      <MyEvaluationListFrame>{indicator}</MyEvaluationListFrame>
+    ) : (
+      <ApplicantsOverviewFrame ownSummaryTrack={ownSummaryTrack} isTrackHidden={isTrackHidden}>
+        {indicator}
+      </ApplicantsOverviewFrame>
+    );
 }
 
 /**
@@ -425,6 +457,17 @@ export default function App() {
     }
   }, [savedMenu]);
 
+  useEffect(() => {
+    if (!session) return;
+    try {
+      const track = ownSummaryTrackOf(session);
+      if (track) sessionStorage.setItem(SUMMARY_TRACK_KEY, track);
+      else sessionStorage.removeItem(SUMMARY_TRACK_KEY);
+    } catch {
+      // 저장하지 못하면 로그인 확인 중 요약은 6칸으로 그린다.
+    }
+  }, [session]);
+
   const handleLoginSuccess = (next: AuthSession) => {
     setRecruitments(null);
     setRecruitmentError(null);
@@ -472,12 +515,15 @@ export default function App() {
   if (session === undefined) {
     return (
       // 로그인을 확인한 뒤의 화면(사이드바·머리·본문 여백·제목 줄)과 같은 자리에 로딩 표시를 두어, 다음 단계로 넘어가도
-      // 로딩 표시가 옆이나 아래로 밀리지 않고 하나로 이어져 보이게 한다(#66). 사이드바·머리·제목 줄은 자리만 비워 둔다.
+      // 로딩 표시가 옆이나 아래로 밀리지 않고 하나로 이어져 보이게 한다(#66). 사이드바·머리는 같은 바탕·테두리로 내용 없이 그리고,
+      // 제목 줄은 자리만 비워 둔다.
       <div className="flex h-full bg-[#f8fafc]">
-        {isSidebarOpen && <div className="w-60 shrink-0" />}
+        {isSidebarOpen && (
+          <div className="w-60 shrink-0 border-r border-slate-200/40 bg-white shadow-[0_0_15px_rgba(0,0,0,0.02)]" />
+        )}
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="h-14 shrink-0" />
-          <main className="flex-1 overflow-y-auto px-8 py-7">
+          <div className="h-14 shrink-0 border-b border-slate-200/80 bg-white" />
+          <main className="flex-1 overflow-y-auto px-8 py-7 [scrollbar-gutter:stable]">
             <div className="evaluation-page evaluation-scale space-y-6">
               {/* 로그인 전이라 계정의 부문을 몰라, 기억해 둔 메뉴와 'ANALYSIS'로 자리만 잡는다. 보이지 않게 그리며, 제목 줄 높이는
                 값과 무관하게 같아 로그인 뒤 실제 제목과 달라도 화면이 움직이지 않는다. */}
@@ -488,22 +534,29 @@ export default function App() {
                 />
               </div>
               {/* 확인 창에서 다시 시도한 뒤에는 포커스가 body에 있으므로, 이 표시로 옮겨 화면 읽기 프로그램이 상태를 읽게 한다.
-                지원자 목록 로딩(ListLoading)과 같은 모양이다. 일시 장애 자동 재시도 동안에도 이 화면이 보인다. */}
-              <div
-                role="status"
-                tabIndex={-1}
-                key={restoreAttempt}
-                ref={restoreAttempt > 0 ? focusOnAttach : undefined}
-                className="flex min-h-[50vh] flex-col items-center justify-center gap-3"
-              >
-                <LoaderCircle
-                  ref={syncSpin}
-                  size={28}
-                  className="animate-spin text-slate-400"
-                  aria-hidden="true"
-                />
-                <p className="text-sm text-slate-500">불러오는 중입니다.</p>
-              </div>
+                지원자 목록 로딩(ListLoading)과 같은 모양·틀이다. 일시 장애 자동 재시도 동안에도 이 화면이 보인다. */}
+              {/* 로그인 전에는 이 계정의 부문을 모르므로, 기억해 둔 칸 수만 쓰고 부문 캐릭터는 그리지 않는다. */}
+              {listFrameOf(
+                savedMenu.tab,
+                readSummaryTrack(),
+                true,
+              )(
+                <div
+                  role="status"
+                  tabIndex={-1}
+                  key={restoreAttempt}
+                  ref={restoreAttempt > 0 ? focusOnAttach : undefined}
+                  className={FRAME_LOADING_CLASS}
+                >
+                  <LoaderCircle
+                    ref={syncSpin}
+                    size={28}
+                    className="animate-spin text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <p className="text-sm text-slate-500">불러오는 중입니다.</p>
+                </div>,
+              )}
             </div>
           </main>
         </div>
@@ -707,7 +760,7 @@ export default function App() {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <main className="flex-1 overflow-y-auto px-8 py-7">
+        <main className="flex-1 overflow-y-auto px-8 py-7 [scrollbar-gutter:stable]">
           {!hasEvaluationAccess(session) ? (
             // 서류 평가 권한이 없는 계정(MASTER)은 403이 날 요청을 보내지 않고 목록 403과 같은 문구만 보인다.
             <p role="alert" className="text-sm text-slate-700">
@@ -729,7 +782,12 @@ export default function App() {
                 mainTab={menu.tab}
                 track={menu.tab === 'my' ? menu.track : (tracks[0] ?? 'ANALYSIS')}
               />
-              <ListLoading error={null} isLoading onRetry={() => {}} />
+              <ListLoading
+                error={null}
+                isLoading
+                onRetry={() => {}}
+                frame={listFrameOf(menu.tab, ownSummaryTrack)}
+              />
             </div>
           ) : recruitmentId === null ? (
             <p className="text-sm text-slate-500">등록된 모집 공고가 없습니다.</p>

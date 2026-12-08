@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '@/shared/api/client';
 import { centerRowOnKeyboardFocus, openRowOnKey } from '@/shared/lib/rowKeyboard';
@@ -9,6 +9,7 @@ import { SearchInput } from '@/shared/ui/SearchInput';
 import { SelectDropdown } from '@/shared/ui/SelectDropdown';
 
 import {
+  DEFAULT_REVIEW_QUERY,
   displayValue,
   filterReviewList,
   MY_EVALUATION_FILTER_LABELS,
@@ -192,54 +193,197 @@ export function MyEvaluationList({
         isLoading={list.isLoading}
         onRetry={list.reload}
         onForbidden={onForbidden}
+        // 처음 읽는 동안 필터 줄·표 머리를 먼저 그리고 표 자리에 로딩을 둔다(#79).
+        frame={(indicator) => (
+          <MyEvaluationListFrame query={query}>{indicator}</MyEvaluationListFrame>
+        )}
       />
     );
   }
 
   return (
-    <section aria-label="평가 대상 목록">
-      <ListRefreshNotice error={list.error} isLoading={list.isLoading} onRetry={list.reload} />
-      <div className="review-list-toolbar flex flex-wrap items-center justify-between gap-3 pb-3">
-        {/* 표 상자 모서리 곡선이 끝나는 6px(rounded-md)에 맞추고, 줄 아래쪽에 붙여 표와 12px(pb-3) 간격을 둔다. */}
-        <span className="self-end pl-1.5 text-xs font-semibold text-slate-600">
-          총 {submittedCount}명
-        </span>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <FilterDropdown
-            ariaLabel="개인 평가 필터"
-            title="개인 평가"
-            value={query.myFilter}
-            options={MY_FILTER_OPTIONS}
-            onChange={(myFilter) => updateQuery({ myFilter })}
+    <MyEvaluationListFrame
+      query={query}
+      notice={
+        <ListRefreshNotice error={list.error} isLoading={list.isLoading} onRetry={list.reload} />
+      }
+      toolbar={<MyEvaluationToolbar query={query} total={submittedCount} onChange={updateQuery} />}
+      tbody={
+        <tbody className="review-fade-in">
+          {rows.map((applicant) => {
+            return (
+              <tr
+                key={applicant.id}
+                tabIndex={0}
+                aria-label={`${displayValue(applicant.name)} 평가 열기`}
+                onClick={() => handleOpen(applicant.id)}
+                onKeyDown={openRowOnKey(() => handleOpen(applicant.id))}
+                onFocus={centerRowOnKeyboardFocus}
+                className="cursor-pointer"
+              >
+                <td className="px-4 font-semibold truncate" title={applicant.name ?? undefined}>
+                  {displayValue(applicant.name)}
+                </td>
+                <td className="px-4 truncate" title={applicant.university ?? undefined}>
+                  <ValueText value={displayValue(applicant.university)} />
+                </td>
+                <td className="px-4 truncate" title={applicant.major ?? undefined}>
+                  <ValueText value={displayValue(applicant.major)} />
+                </td>
+                <td className="px-4">
+                  <ValueText value={String(applicant.last_semester ?? '-')} />
+                </td>
+                <td className="px-4 whitespace-nowrap">
+                  <ValueText value={displayValue(applicant.graduation_date)} />
+                </td>
+                <td data-decision="PASS" className="px-4">
+                  {applicant.pass_count}
+                </td>
+                <td data-decision="HOLD" className="px-4">
+                  {applicant.hold_count}
+                </td>
+                <td data-decision="FAIL" className="px-4">
+                  {applicant.fail_count}
+                </td>
+                <td className="px-4">{applicant.total_score}</td>
+                <td className="px-4 whitespace-nowrap">
+                  {applicant.my_decision === null
+                    ? DECISION_LABELS.PENDING
+                    : DECISION_LABELS[applicant.my_decision]}
+                </td>
+                <td className="px-4 whitespace-nowrap">
+                  {canWriteFinalDecision ? (
+                    // 행을 누르거나 Enter를 치면 상세가 열리므로 판정 고르기·저장 클릭과 키 입력은 행으로 올려 보내지 않는다.
+                    // 드롭다운은 칸 너비를 채운다. 열이 비율대로 넓어져도 칸 안에서 떠 보이지 않는다.
+                    <div
+                      className="grid"
+                      onClick={(event) => event.stopPropagation()}
+                      onKeyDown={(event) => event.stopPropagation()}
+                    >
+                      <SelectDropdown
+                        ariaLabel={`${displayValue(applicant.name)} 최종 평가`}
+                        value={finalDraftOf(applicant)}
+                        options={FINAL_DECISION_SELECT_OPTIONS}
+                        disabled={isSavingFinal(applicant.id)}
+                        onChange={(decision) => void handleChangeFinal(applicant, decision)}
+                        buttonClassName="h-[30px] w-full"
+                      />
+                    </div>
+                  ) : (
+                    // 바꿀 권한이 없으면 개인 평가 칸처럼 글자로만 보여 준다.
+                    DECISION_LABELS[applicant.final_decision]
+                  )}
+                </td>
+                {/* 행을 누르면 평가 화면이 열린다는 표시. 꾸밈이라 화면 읽기 프로그램은 건너뛴다. */}
+                <td className="review-cell-chevron px-2">
+                  <ChevronRight size={16} aria-hidden="true" className="inline text-slate-400" />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      }
+    >
+      {rows.length === 0 && (
+        <div role="status" className="flex flex-col items-center gap-3 p-8 text-sm">
+          {submitted.length === 0 ? (
+            <p>등록된 지원자가 없습니다.</p>
+          ) : (
+            <p>조건에 맞는 지원자가 없습니다.</p>
+          )}
+        </div>
+      )}
+    </MyEvaluationListFrame>
+  );
+}
+
+interface MyEvaluationToolbarProps {
+  query: ReviewListQuery;
+  /** 이 부문의 제출 완료 지원자 수. 아직 읽는 중이면 null이라 '–'를 둔다. */
+  total: number | null;
+  onChange: (patch: Partial<ReviewListQuery>) => void;
+  /** 읽는 동안의 틀에서는 눌러도 아무 일이 없으니 키보드·화면 읽기에서 뺀다. */
+  inert?: boolean;
+}
+
+function MyEvaluationToolbar({ query, total, onChange, inert }: MyEvaluationToolbarProps) {
+  return (
+    <div
+      inert={inert}
+      className="review-list-toolbar flex flex-wrap items-center justify-between gap-3 pb-3"
+    >
+      {/* 표 상자 모서리 곡선이 끝나는 6px(rounded-md)에 맞추고, 줄 아래쪽에 붙여 표와 12px(pb-3) 간격을 둔다. */}
+      <span className="self-end pl-1.5 text-xs font-semibold text-slate-600">
+        총 {total === null ? '–' : total}명
+      </span>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <FilterDropdown
+          ariaLabel="개인 평가 필터"
+          title="개인 평가"
+          value={query.myFilter}
+          options={MY_FILTER_OPTIONS}
+          onChange={(myFilter) => onChange({ myFilter })}
+        />
+        <FilterDropdown
+          ariaLabel="최종 평가 필터"
+          title="최종 평가"
+          value={query.finalDecision}
+          options={FINAL_FILTER_OPTIONS}
+          onChange={(finalDecision) => onChange({ finalDecision })}
+        />
+        <FilterDropdown
+          ariaLabel="정렬"
+          title={REVIEW_SORT_LABELS.SUBMITTED_DESC}
+          value={query.sort}
+          options={REVIEW_SORT_OPTIONS}
+          onChange={(sort) => onChange({ sort })}
+        />
+        {/* 검색칸. 좁은 화면에서 한 덩어리로 함께 줄바꿈한다(review-design.css). */}
+        <div className="review-search-group">
+          <SearchInput
+            ariaLabel="지원자 검색"
+            placeholder="이름, 이메일, 학교, 전공"
+            value={query.search}
+            onChange={(search) => onChange({ search })}
           />
-          <FilterDropdown
-            ariaLabel="최종 평가 필터"
-            title="최종 평가"
-            value={query.finalDecision}
-            options={FINAL_FILTER_OPTIONS}
-            onChange={(finalDecision) => updateQuery({ finalDecision })}
-          />
-          <FilterDropdown
-            ariaLabel="정렬"
-            title={REVIEW_SORT_LABELS.SUBMITTED_DESC}
-            value={query.sort}
-            options={REVIEW_SORT_OPTIONS}
-            onChange={(sort) => updateQuery({ sort })}
-          />
-          {/* 검색칸. 좁은 화면에서 한 덩어리로 함께 줄바꿈한다(review-design.css). */}
-          <div className="review-search-group">
-            <SearchInput
-              ariaLabel="지원자 검색"
-              placeholder="이름, 이메일, 학교, 전공"
-              value={query.search}
-              onChange={(search) => updateQuery({ search })}
-            />
-          </div>
         </div>
       </div>
+    </div>
+  );
+}
 
-      <div className="rounded-md border border-slate-200 bg-white">
-        <div className="review-table-scroll">
+interface MyEvaluationListFrameProps {
+  /** 눌리지 않는 기본 필터 줄에 보일 조건. 없으면 기본 조건이다. toolbar를 주면 쓰지 않는다. */
+  query?: ReviewListQuery;
+  /** 필터 줄 위에 둘 다시 읽기 안내. */
+  notice?: ReactNode;
+  /** 필터·검색 줄. 없으면 query로 그린 눌리지 않는 줄을 둔다. */
+  toolbar?: ReactNode;
+  /** 표 본문(tbody). 없으면 머리만 그린다. */
+  tbody?: ReactNode;
+  /** 표 아래, 같은 상자 안에 둘 내용(빈 목록 안내, 로딩 표시). */
+  children?: ReactNode;
+}
+
+/**
+ * 개인 평가 목록의 틀(필터 줄·표 머리). 목록 화면과 읽는 동안의 화면(ListLoading·App 첫 화면)이 함께 써서
+ * 다 읽으면 같은 모양의 틀로 바뀌어 요약·필터·표 머리 위치가 그대로이고 표 자리만 채워진다(#79).
+ * 읽는 동안의 틀(숫자·표 본문 없음)은 화면 읽기 프로그램에서 빼고 로딩 표시만 읽게 한다.
+ */
+export function MyEvaluationListFrame({
+  query = DEFAULT_REVIEW_QUERY,
+  notice,
+  toolbar,
+  tbody,
+  children,
+}: MyEvaluationListFrameProps) {
+  return (
+    <section aria-label="평가 대상 목록">
+      {notice}
+      {toolbar ?? <MyEvaluationToolbar inert query={query} total={null} onChange={() => {}} />}
+
+      <div className="flex min-h-64 flex-col rounded-md border border-slate-200 bg-white">
+        <div className="review-table-scroll" aria-hidden={!tbody || undefined}>
           <table className="review-list-table review-eval-table w-full table-fixed text-xs">
             <colgroup>
               {COLUMNS.map((column) => (
@@ -264,95 +408,10 @@ export function MyEvaluationList({
                 </th>
               </tr>
             </thead>
-            <tbody>
-              {rows.map((applicant) => {
-                return (
-                  <tr
-                    key={applicant.id}
-                    tabIndex={0}
-                    aria-label={`${displayValue(applicant.name)} 평가 열기`}
-                    onClick={() => handleOpen(applicant.id)}
-                    onKeyDown={openRowOnKey(() => handleOpen(applicant.id))}
-                    onFocus={centerRowOnKeyboardFocus}
-                    className="cursor-pointer"
-                  >
-                    <td className="px-4 font-semibold truncate" title={applicant.name ?? undefined}>
-                      {displayValue(applicant.name)}
-                    </td>
-                    <td className="px-4 truncate" title={applicant.university ?? undefined}>
-                      <ValueText value={displayValue(applicant.university)} />
-                    </td>
-                    <td className="px-4 truncate" title={applicant.major ?? undefined}>
-                      <ValueText value={displayValue(applicant.major)} />
-                    </td>
-                    <td className="px-4">
-                      <ValueText value={String(applicant.last_semester ?? '-')} />
-                    </td>
-                    <td className="px-4 whitespace-nowrap">
-                      <ValueText value={displayValue(applicant.graduation_date)} />
-                    </td>
-                    <td data-decision="PASS" className="px-4">
-                      {applicant.pass_count}
-                    </td>
-                    <td data-decision="HOLD" className="px-4">
-                      {applicant.hold_count}
-                    </td>
-                    <td data-decision="FAIL" className="px-4">
-                      {applicant.fail_count}
-                    </td>
-                    <td className="px-4">{applicant.total_score}</td>
-                    <td className="px-4 whitespace-nowrap">
-                      {applicant.my_decision === null
-                        ? DECISION_LABELS.PENDING
-                        : DECISION_LABELS[applicant.my_decision]}
-                    </td>
-                    <td className="px-4 whitespace-nowrap">
-                      {canWriteFinalDecision ? (
-                        // 행을 누르거나 Enter를 치면 상세가 열리므로 판정 고르기·저장 클릭과 키 입력은 행으로 올려 보내지 않는다.
-                        // 드롭다운은 칸 너비를 채운다. 열이 비율대로 넓어져도 칸 안에서 떠 보이지 않는다.
-                        <div
-                          className="grid"
-                          onClick={(event) => event.stopPropagation()}
-                          onKeyDown={(event) => event.stopPropagation()}
-                        >
-                          <SelectDropdown
-                            ariaLabel={`${displayValue(applicant.name)} 최종 평가`}
-                            value={finalDraftOf(applicant)}
-                            options={FINAL_DECISION_SELECT_OPTIONS}
-                            disabled={isSavingFinal(applicant.id)}
-                            onChange={(decision) => void handleChangeFinal(applicant, decision)}
-                            buttonClassName="h-[30px] w-full"
-                          />
-                        </div>
-                      ) : (
-                        // 바꿀 권한이 없으면 개인 평가 칸처럼 글자로만 보여 준다.
-                        DECISION_LABELS[applicant.final_decision]
-                      )}
-                    </td>
-                    {/* 행을 누르면 평가 화면이 열린다는 표시. 꾸밈이라 화면 읽기 프로그램은 건너뛴다. */}
-                    <td className="review-cell-chevron px-2">
-                      <ChevronRight
-                        size={16}
-                        aria-hidden="true"
-                        className="inline text-slate-400"
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
+            {tbody}
           </table>
         </div>
-
-        {rows.length === 0 && (
-          <div role="status" className="flex flex-col items-center gap-3 p-8 text-sm">
-            {submitted.length === 0 ? (
-              <p>등록된 지원자가 없습니다.</p>
-            ) : (
-              <p>조건에 맞는 지원자가 없습니다.</p>
-            )}
-          </div>
-        )}
+        {children}
       </div>
     </section>
   );

@@ -378,6 +378,12 @@ describe('첫 화면 로딩 표시(#66)', () => {
     ).toContain('w-60');
     // 로그인 뒤 본문 위에 생기는 머리(h-14) 자리도 비워 두어 아래로 밀리지 않는다.
     expect(document.querySelector('main')?.previousElementSibling?.className).toContain('h-14');
+    // 빈 화면 대신 목록의 틀(요약·필터·표 머리)을 먼저 그리고 표 자리에 로딩을 둔다(#79). 필터는 눌리지 않는다.
+    expect(restoring.closest('section[aria-label="지원자 목록"]')).not.toBeNull();
+    expect(document.querySelector('section[aria-label="지원 현황 요약"] dd')?.textContent).toBe(
+      '–',
+    );
+    expect(document.querySelector('.review-list-toolbar')?.hasAttribute('inert')).toBe(true);
 
     now.mockReturnValue(7_600);
     resolveRestore({ status: 'ok', session: account({ adminId: 2 }) });
@@ -386,6 +392,61 @@ describe('첫 화면 로딩 표시(#66)', () => {
     const loadingRecruitments = getBySelector(document, '[role="status"]');
     expect(loadingRecruitments.textContent).toBe('불러오는 중입니다.');
     expect(loadingRecruitments.querySelector('svg')?.style.animationDelay).toBe('-600ms');
+    expect(loadingRecruitments.closest('section[aria-label="지원자 목록"]')).not.toBeNull();
+  });
+
+  it('로딩 틀의 요약·표 머리는 화면 읽기 프로그램에서 빼고 로딩 표시만 남긴다', async () => {
+    vi.mocked(restoreSession).mockReturnValueOnce(new Promise(() => {}));
+
+    screen = await render(<App />);
+    expect(
+      document.querySelector('section[aria-label="지원 현황 요약"]')?.getAttribute('aria-hidden'),
+    ).toBe('true');
+    expect(document.querySelector('.review-table-scroll')?.getAttribute('aria-hidden')).toBe(
+      'true',
+    );
+    expect(getBySelector(document, '[role="status"]').closest('[aria-hidden]')).toBeNull();
+  });
+
+  it('개인 평가 메뉴를 보던 중이면 로그인 확인 로딩을 평가 대상 목록 틀 안에 둔다', async () => {
+    sessionStorage.setItem('boaz_recruit_menu', 'ENGINEERING');
+    vi.mocked(restoreSession).mockReturnValueOnce(new Promise(() => {}));
+
+    screen = await render(<App />);
+    const status = getBySelector(document, '[role="status"]');
+    expect(status.closest('section[aria-label="평가 대상 목록"]')).not.toBeNull();
+    expect(document.querySelector('.review-list-toolbar')?.hasAttribute('inert')).toBe(true);
+  });
+
+  it('로그인하면 요약 칸 수(본인 부문)를 기억하고, 로그인 확인 중에는 그 값으로 3칸·6칸을 고른다', async () => {
+    restored.session = account({ adminId: 2 });
+    screen = await render(<App />);
+    await waitFor(() =>
+      expect(sessionStorage.getItem('boaz_recruit_summary_track')).toBe('ENGINEERING'),
+    );
+    screen.unmount();
+
+    const summaryCells = () =>
+      document.querySelectorAll('section[aria-label="지원 현황 요약"] dd').length;
+    vi.mocked(restoreSession).mockReturnValueOnce(new Promise(() => {}));
+    screen = await render(<App />);
+    expect(summaryCells()).toBe(3);
+    // 계정을 아직 모르므로 이전 계정의 부문 캐릭터는 그리지 않는다.
+    expect(document.querySelector('section[aria-label="지원 현황 요약"] img')).toBeNull();
+    screen.unmount();
+
+    sessionStorage.setItem('boaz_recruit_summary_track', 'bogus');
+    vi.mocked(restoreSession).mockReturnValueOnce(new Promise(() => {}));
+    screen = await render(<App />);
+    expect(summaryCells()).toBe(6);
+  });
+
+  it('본인 부문 요약을 쓰지 않는 계정이면 기억한 요약 칸 수를 지운다', async () => {
+    sessionStorage.setItem('boaz_recruit_summary_track', 'ENGINEERING');
+    restored.session = account({ role: 'MASTER', teamName: '서비스운영팀', track: null });
+
+    screen = await render(<App />);
+    await waitFor(() => expect(sessionStorage.getItem('boaz_recruit_summary_track')).toBeNull());
   });
 
   it('사이드바를 접어 두었으면 자리를 비우지 않는다', async () => {
